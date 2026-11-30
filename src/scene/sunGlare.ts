@@ -4,8 +4,29 @@ import sunGlareVert from '../shaders/sunGlare.vert?raw';
 import sunGlareFrag from '../shaders/sunGlare.frag?raw';
 
 export interface SunGlare {
-  mesh: THREE.Mesh;
-  update(camera: THREE.PerspectiveCamera): void;
+  /** Match the glare to where the Sun is, seen from this camera. */
+  updateFor(camera: THREE.PerspectiveCamera): void;
+}
+
+const MAX_HALO_DEG = 25;
+
+/**
+ * Glare strength at a distance from the Sun. At 1 AU: saturated to ~0.4° beyond the limb, ~16% at 1°, gone by ~5°.
+ * The floor keeps the Sun a dazzling point from the outer planets; the cap (≈ the glare at Mercury's orbit) stops it
+ * swamping the view up close, where the eye is saturated anyway.
+ */
+function glareFlux(distance: number): number {
+  return Math.min(0.008 / (distance / AU) ** 2 + 0.0005, 0.06);
+}
+
+/** How far out the halo reaches: where the dominant 1/θ² term (≈10·flux/θ²) drops to ~0.002. */
+function haloExtentDeg(flux: number): number {
+  return Math.min(MAX_HALO_DEG, Math.sqrt(5000 * flux));
+}
+
+/** Depth-buffer value, as three.js's logarithmic depth writes it, for a distance along the view axis. */
+function logarithmicDepth(distance: number, camera: THREE.PerspectiveCamera): number {
+  return Math.log2(1 + distance) / Math.log2(camera.far + 1);
 }
 
 /**
@@ -14,49 +35,43 @@ export interface SunGlare {
  * Drawn as a full-screen pass (no billboard edges); it writes the depth of the Sun's near surface so
  * planets in front of the Sun still hide it.
  */
-export function createSunGlare(sunRadius: number): SunGlare {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      uProjInv: { value: new THREE.Matrix4() },
-      uSunView: { value: new THREE.Vector3() },
-      uAngR: { value: 0 },
-      uFlux: { value: 1 },
-      uMaxDeg: { value: 6 },
-      uDepth: { value: 0.5 },
-    },
+export function createSunGlare(scene: THREE.Scene, sunRadius: number): SunGlare {
+  const uniforms = {
+    uInverseProjection: { value: new THREE.Matrix4() },
+    uSunInView: { value: new THREE.Vector3() }, // the Sun's position in camera space
+    uSunRadiusDeg: { value: 0 },
+    uFlux: { value: 1 },
+    uHaloDeg: { value: 6 },
+    uDepth: { value: 0.5 },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: sunGlareVert,
     fragmentShader: sunGlareFrag,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 10;
-  const sunView = new THREE.Vector3();
+  scene.add(mesh);
 
   return {
-    mesh,
-    update(camera) {
-      const dist = camera.position.length(); // Sun at the origin
-      const angR = Math.asin(Math.min(1, sunRadius / dist));
-      // At 1 AU: saturated to ~0.4° beyond the limb, ~16% at 1°, gone by ~5°. The floor keeps the Sun a dazzling
-      // point from the outer planets; the cap (≈ the glare at Mercury's orbit) stops it swamping the view up close,
-      // where the eye is saturated anyway.
-      const flux = Math.min(0.008 / (dist / AU) ** 2 + 0.0005, 0.06);
-      // Halo extent: where the dominant 1/θ² term (≈10·flux/θ²) drops to ~0.002.
-      mat.uniforms.uMaxDeg.value = Math.min(25, Math.sqrt(5000 * flux));
-      mat.uniforms.uFlux.value = flux;
-      mat.uniforms.uAngR.value = THREE.MathUtils.radToDeg(angR);
+    updateFor(camera) {
+      const distance = camera.position.length(); // the Sun sits at the origin
+      const flux = glareFlux(distance);
+      uniforms.uFlux.value = flux;
+      uniforms.uHaloDeg.value = haloExtentDeg(flux);
+      uniforms.uSunRadiusDeg.value = THREE.MathUtils.radToDeg(Math.asin(Math.min(1, sunRadius / distance)));
 
       camera.updateMatrixWorld();
-      mat.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse);
-      sunView.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
-      mat.uniforms.uSunView.value.copy(sunView);
-      // Logarithmic depth (as three.js writes it) of the Sun's near surface along the view axis.
-      const depth = Math.max((-sunView.z - sunRadius) * 0.999, camera.near); // slightly in front: no z-fighting with the disk
-      mat.uniforms.uDepth.value = Math.log2(1 + depth) / Math.log2(camera.far + 1);
-      mesh.visible = sunView.z < sunRadius; // Sun not entirely behind the camera
+      uniforms.uInverseProjection.value.copy(camera.projectionMatrixInverse);
+      const sunInView = uniforms.uSunInView.value.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
+      mesh.visible = sunInView.z < sunRadius; // not entirely behind the camera
+
+      const nearSurface = Math.max((-sunInView.z - sunRadius) * 0.999, camera.near); // slightly in front: no z-fighting with the disk
+      uniforms.uDepth.value = logarithmicDepth(nearSurface, camera);
     },
   };
 }

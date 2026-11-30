@@ -13,7 +13,7 @@ const SPEEDS: Record<string, number> = {
 };
 const TRAILS: Record<string, number> = { Off: 0, '1 year': 1, '3 years': 3, '10 years': 10 };
 
-export interface Params {
+export interface Settings {
   focus: string;
   speed: number; // simulated seconds per real second
   realistic: boolean; // false = overview (orbits, labels, every asteroid as a dot)
@@ -42,7 +42,7 @@ export interface Actions {
 }
 
 export interface UI {
-  params: Params;
+  settings: Settings;
   /** Show `name` as the focused body in the dropdown. */
   showFocus(name: string): void;
 }
@@ -59,7 +59,7 @@ const focusEntries: { display: string; name: string }[] = [
 const nameOf = (display: string): string => focusEntries.find((entry) => entry.display === display)!.name;
 const displayOf = (name: string): string => focusEntries.find((entry) => entry.name === name)!.display;
 
-function defaultParams(): Params {
+function defaultSettings(): Settings {
   return {
     focus: 'Sun',
     speed: SPEEDS['1 day / s'],
@@ -74,15 +74,18 @@ function defaultParams(): Params {
   };
 }
 
-const show = (objects: THREE.Object3D | THREE.Object3D[]) => (visible: boolean) => {
+function setVisible(objects: THREE.Object3D | THREE.Object3D[], visible: boolean): void {
   for (const object of [objects].flat()) {
     object.visible = visible;
   }
-};
+}
+
+/** A checkbox handler that shows or hides `objects`. */
+const togglesVisibilityOf = (objects: THREE.Object3D | THREE.Object3D[]) => (visible: boolean) => setVisible(objects, visible);
 
 // Space pauses, and resumes at the last non-zero speed.
-function pauseOnSpace(params: Params, speedCtrl: Controller): void {
-  let resumeSpeed = params.speed;
+function pauseOnSpace(settings: Settings, speedCtrl: Controller): void {
+  let resumeSpeed = settings.speed;
   speedCtrl.onChange((speed: number) => {
     if (speed) {
       resumeSpeed = speed;
@@ -95,53 +98,50 @@ function pauseOnSpace(params: Params, speedCtrl: Controller): void {
       return;
     }
     event.preventDefault();
-    speedCtrl.setValue(params.speed ? 0 : resumeSpeed);
+    speedCtrl.setValue(settings.speed ? 0 : resumeSpeed);
   });
 }
 
 export function createUI(toggles: Toggles, actions: Actions): UI {
-  const params = defaultParams();
+  const settings = defaultSettings();
   const gui = new GUI({ title: 'Solar System' });
 
+  const focusChoices = focusEntries.map((entry) => entry.display);
   const focusCtrl = gui
-    .add(
-      params,
-      'focus',
-      focusEntries.map((entry) => entry.display),
-    )
+    .add(settings, 'focus', focusChoices)
     .name('Find / focus')
     .onChange((display: string) => actions.focus(nameOf(display)));
-  const modeCtrl = gui.add({ toggle: () => setRealistic(!params.realistic) }, 'toggle');
+  const modeCtrl = gui.add({ toggle: () => setRealistic(!settings.realistic) }, 'toggle');
 
-  gui.add(params, 'stars').name('Stars').onChange(show(toggles.stars));
-  gui.add(params, 'milkyWay').name('Milky Way').onChange(show(toggles.milkyWay));
-  gui.add(params, 'milkyWayGain', 0.1, 3, 0.05).name('Milky Way brightness');
+  gui.add(settings, 'stars').name('Stars').onChange(togglesVisibilityOf(toggles.stars));
+  gui.add(settings, 'milkyWay').name('Milky Way').onChange(togglesVisibilityOf(toggles.milkyWay));
+  gui.add(settings, 'milkyWayGain', 0.1, 3, 0.05).name('Milky Way brightness');
 
-  pauseOnSpace(params, gui.add(params, 'speed', SPEEDS).name('Time speed'));
-  gui.add(params, 'trailYears', TRAILS).name('Galactic trail').onChange(actions.trailChanged);
+  pauseOnSpace(settings, gui.add(settings, 'speed', SPEEDS).name('Time speed'));
+  gui.add(settings, 'trailYears', TRAILS).name('Galactic trail').onChange(actions.trailChanged);
 
-  const orbitsCtrl = gui.add(params, 'orbits').name('Show orbits').onChange(show(toggles.orbits));
-  const labelsCtrl = gui.add(params, 'labels').name('Show labels');
-  gui.add(params, 'asteroids').name('Show asteroids').onChange(show(toggles.asteroids));
+  const orbitsCtrl = gui.add(settings, 'orbits').name('Show orbits').onChange(togglesVisibilityOf(toggles.orbits));
+  const labelsCtrl = gui.add(settings, 'labels').name('Show labels');
+  gui.add(settings, 'asteroids').name('Show asteroids').onChange(togglesVisibilityOf(toggles.asteroids));
 
   gui.add(actions, 'jumpToToday').name('Jump to today');
   gui.add(actions, 'overview').name('Overview');
 
   // One click between a readable map (orbits, labels) and what the eye would really see.
   function setRealistic(realistic: boolean): void {
-    params.realistic = realistic;
+    settings.realistic = realistic;
     orbitsCtrl.setValue(!realistic);
     labelsCtrl.setValue(!realistic);
     modeCtrl.name(realistic ? 'Switch to overview' : 'Switch to realistic view');
   }
 
   setRealistic(false);
-  show(toggles.stars)(params.stars);
+  setVisible(toggles.stars, settings.stars);
 
   return {
-    params,
+    settings,
     showFocus(name) {
-      params.focus = displayOf(name);
+      settings.focus = displayOf(name);
       focusCtrl.updateDisplay();
     },
   };

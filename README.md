@@ -25,13 +25,9 @@ yarn lint         # oxlint (GLSL and shell scripts follow the same rules by hand
 - **Overview / realistic:** one button toggles between the map view (orbits, labels) and what the eye would see (nothing drawn on top). Sizes are always real.
 - **Time:** Space pauses/resumes; pause or run from real time up to 1 year/s; _Jump to today_ resets the date.
 
-## Code layout
+## Contributing
 
-- `src/astro/` – pure astronomy maths: units and time, Kepler orbits, coordinate frames, the Sun's galactic orbit, magnitudes. Tested (`yarn test`).
-- `src/data/` – bodies: sizes, orbital elements, albedos, textures.
-- `src/scene/` – three.js objects: the solar system, sky, Sun glare, asteroid belt, galactic trails, points of light.
-- `src/shaders/` – GLSL, imported with Vite's `?raw`.
-- `src/cameraRig.ts`, `src/eye.ts`, `src/ui.ts` – camera flights, eye adaptation, controls; `src/main.ts` wires them into the frame loop.
+Code layout and conventions are in [AGENTS.md](AGENTS.md).
 
 ## Credits
 

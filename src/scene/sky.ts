@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { DEG } from '../astro/constants';
 import { NAKED_EYE_LIMIT } from '../astro/photometry';
 import { SCENE_TO_GALACTIC, equatorialToScene } from '../astro/coordinates';
@@ -7,18 +8,23 @@ import milkyWayFrag from '../shaders/milkyWay.frag?raw';
 import starsVert from '../shaders/stars.vert?raw';
 import pointOfLightFrag from '../shaders/pointOfLight.frag?raw';
 
-/** Distance of the sky's stars and markers from the camera (the sky group follows the camera). */
-export const SKY_RADIUS = 4e7;
+/** Distance of the sky's stars and markers from the viewer; the sky moves with the viewer, so this is "infinity". */
+const SKY_RADIUS = 4e7;
 
+/** Everything at infinity: the Milky Way photo, catalogue stars, and markers such as the galactic centre. */
 export interface Sky {
-  /** Follows the camera; holds everything at infinity. */
-  group: THREE.Group;
   /** HYG catalogue stars. */
   stars: THREE.Points;
   /** Photo panorama of the Milky Way and its stars. */
   milkyWay: THREE.Mesh;
-  /** gain: panorama brightness (1 = the photo as-is); limit: faintest catalogue star magnitude the eye sees now. */
-  update(gain: number, limit: number): void;
+  /** 1 shows the photo as-is. */
+  setMilkyWayBrightness(gain: number): void;
+  /** Catalogue stars fainter than this magnitude are invisible. */
+  setFaintestStar(magnitude: number): void;
+  /** Pin a label to a direction in the sky. */
+  addMarker(label: CSS2DObject, direction: THREE.Vector3): void;
+  /** Keep the sky centred on the viewer so it never gets closer. */
+  centreOn(point: THREE.Vector3): void;
 }
 
 // B–V colour index → blackbody temperature (Ballesteros 2012) → RGB (Tanner Helland's fit).
@@ -37,7 +43,7 @@ function createMilkyWay(panorama: THREE.Texture): THREE.Mesh<THREE.SphereGeometr
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(SKY_RADIUS * 1.25, 64, 32),
     new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: panorama }, uSceneToGalactic: { value: SCENE_TO_GALACTIC }, uGain: { value: 1 } },
+      uniforms: { uPanorama: { value: panorama }, uSceneToGalactic: { value: SCENE_TO_GALACTIC }, uGain: { value: 1 } },
       side: THREE.BackSide,
       depthWrite: false,
       vertexShader: milkyWayVert,
@@ -55,7 +61,7 @@ function createStars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
   const stars = new THREE.Points(
     geo,
     new THREE.ShaderMaterial({
-      uniforms: { uLimit: { value: NAKED_EYE_LIMIT }, uPixelRatio: { value: window.devicePixelRatio } },
+      uniforms: { uFaintestMag: { value: NAKED_EYE_LIMIT }, uPixelRatio: { value: window.devicePixelRatio } },
       vertexColors: true,
       transparent: true,
       depthWrite: false,
@@ -94,18 +100,32 @@ function createStars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
  * Night sky: a sharp galactic-coordinate photo panorama (Milky Way plus its baked-in stars), and optionally the
  * HYG catalogue stars (real positions, magnitudes, colours) that follow the eye's adaptation.
  */
-export function createSky(panorama: THREE.Texture): Sky {
-  const group = new THREE.Group();
+export function createSky(scene: THREE.Scene, panorama: THREE.Texture): Sky {
   const milkyWay = createMilkyWay(panorama);
   const stars = createStars();
+  const group = new THREE.Group();
   group.add(milkyWay, stars);
+  scene.add(group);
+
   return {
-    group,
     stars,
     milkyWay,
-    update(gain, limit) {
+
+    setMilkyWayBrightness(gain) {
       milkyWay.material.uniforms.uGain.value = gain;
-      stars.material.uniforms.uLimit.value = limit;
+    },
+
+    setFaintestStar(magnitude) {
+      stars.material.uniforms.uFaintestMag.value = magnitude;
+    },
+
+    addMarker(label, direction) {
+      label.position.copy(direction).normalize().multiplyScalar(SKY_RADIUS);
+      group.add(label);
+    },
+
+    centreOn(point) {
+      group.position.copy(point);
     },
   };
 }

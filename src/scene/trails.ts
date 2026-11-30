@@ -11,7 +11,8 @@ import type { SceneBody } from './solarSystem';
  * Recomputed from the orbital elements each frame, so nothing accumulates: at most TRAIL_POINTS per body.
  */
 export interface Trails {
-  update(simMs: number, years: number): void;
+  /** Show where everything was over the past `years` (0 hides the trails). */
+  draw(simMs: number, years: number): void;
 }
 
 interface Trail {
@@ -67,7 +68,7 @@ export function createTrails(scene: THREE.Scene, bodies: SceneBody[]): Trails {
   const trails = bodies.map(({ body }) => createTrail(scene, body));
 
   return {
-    update(simMs, years) {
+    draw(simMs, years) {
       const lengthMs = years * YEAR_MS;
       for (const trail of trails) {
         trail.line.visible = lengthMs > 0;

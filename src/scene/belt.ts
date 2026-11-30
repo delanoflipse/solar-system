@@ -6,9 +6,12 @@ import beltVert from '../shaders/belt.vert?raw';
 import pointOfLightFrag from '../shaders/pointOfLight.frag?raw';
 
 export interface Belt {
-  points: THREE.Points;
-  /** limit: faintest magnitude the eye sees now; map: show every asteroid as a faint dot. */
-  update(simMs: number, limit: number, map: boolean): void;
+  /** Put every asteroid where it is at a simulated moment. */
+  moveTo(simMs: number): void;
+  /** Asteroids fainter than this magnitude are invisible. */
+  setFaintestVisible(magnitude: number): void;
+  /** Map view: every asteroid shows as a faint dot, however faint it really is. */
+  setShowAll(showAll: boolean): void;
 }
 
 /**
@@ -16,13 +19,13 @@ export interface Belt {
  * Brightness follows the same apparent-magnitude model as the planets' points of light, so in realistic
  * mode only the ones the eye could see show; in map mode every asteroid shows as a faint dot.
  */
-export function createBelt(): Belt {
+export function createBelt(layer: THREE.Object3D): Belt {
   const orbits: { elements: Elements; rates: Elements }[] = [];
   const geo = new THREE.BufferGeometry();
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uLimit: { value: NAKED_EYE_LIMIT },
-      uMap: { value: 1 },
+      uFaintestMag: { value: NAKED_EYE_LIMIT },
+      uShowAll: { value: 1 },
       uAU: { value: AU },
       uPixelRatio: { value: window.devicePixelRatio },
     },
@@ -58,22 +61,31 @@ export function createBelt(): Belt {
     })
     .catch((error) => console.error('Asteroid catalogue failed to load (run scripts/build-asteroids.mjs)', error));
 
+  layer.add(points);
+
   const pos = new THREE.Vector3();
   return {
-    points,
-    update(simMs, limit, map) {
-      mat.uniforms.uLimit.value = limit;
-      mat.uniforms.uMap.value = map ? 1 : 0;
+    moveTo(simMs) {
       const attr = geo.attributes.position as THREE.BufferAttribute | undefined;
-      if (!attr || !points.parent?.visible) {
+      const loaded = attr !== undefined;
+      if (!loaded || !layer.visible) {
         return;
       }
+
       const centuries = centuriesSinceJ2000(simMs);
       orbits.forEach(({ elements, rates }, index) => {
         keplerPosition(elements, rates, centuries, pos);
         attr.setXYZ(index, pos.x, pos.y, pos.z);
       });
       attr.needsUpdate = true;
+    },
+
+    setFaintestVisible(magnitude) {
+      mat.uniforms.uFaintestMag.value = magnitude;
+    },
+
+    setShowAll(showAll) {
+      mat.uniforms.uShowAll.value = showAll ? 1 : 0;
     },
   };
 }

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { DEFAULT_ALBEDO } from '../data/bodies';
 import { absoluteMagnitude, apparentMagnitude, litFraction } from '../astro/photometry';
-import { radiusOf, type SceneBody } from './solarSystem';
+import type { View } from '../view';
+import type { SceneBody } from './solarSystem';
 
 /** Every body as a glowing point whose brightness follows its real apparent magnitude; fades out once its disk is visible. */
 export interface PointsOfLight {
-  update(camera: THREE.Camera, pxPerRad: number, limit: number): void;
+  /** Bodies fainter than `faintestMagnitude` vanish. */
+  updateBrightness(view: View, faintestMagnitude: number): void;
 }
 
 function glowTexture(): THREE.Texture {
@@ -23,30 +25,61 @@ function glowTexture(): THREE.Texture {
   return new THREE.CanvasTexture(canvas);
 }
 
+interface Dot {
+  sceneBody: SceneBody;
+  sprite: THREE.Sprite;
+  absMag: number;
+}
+
+const FADE_IN_MAGNITUDES = 1.5; // a dot goes from invisible to full brightness over this range
+const DISK_TAKES_OVER_PX = [1, 4]; // the dot fades out as the body's disk grows from 1 to 4 px
+
+const pos = new THREE.Vector3();
+
+function createDot(sceneBody: SceneBody, map: THREE.Texture): Dot {
+  const { body } = sceneBody;
+  const color = new THREE.Color(body.color).lerp(new THREE.Color(0xffffff), 0.6);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
+  );
+  sceneBody.attach(sprite);
+  return { sceneBody, sprite, absMag: absoluteMagnitude(body.radiusKm, body.albedo ?? DEFAULT_ALBEDO) };
+}
+
+/** How many magnitudes brighter than the eye's limit the body looks right now (negative: too faint to see). */
+function brightnessAboveLimit(dot: Dot, view: View, faintestMagnitude: number): number {
+  const distance = view.distanceTo(pos);
+  const lit = litFraction(pos, view.camera.position);
+  return faintestMagnitude - apparentMagnitude(dot.absMag, pos.length(), distance, lit);
+}
+
+/** 1 while the body is a point, 0 once its disk is big enough to be seen directly. */
+function pointLikeness(dot: Dot, view: View): number {
+  const diskPx = view.pixelsFor(dot.sceneBody.radius, view.distanceTo(pos));
+  const [start, end] = DISK_TAKES_OVER_PX;
+  return THREE.MathUtils.clamp(1 - (diskPx - start) / (end - start), 0, 1);
+}
+
+function updateDot(dot: Dot, view: View, faintestMagnitude: number): void {
+  dot.sceneBody.position(pos);
+  const brightness = brightnessAboveLimit(dot, view, faintestMagnitude);
+
+  const opacity = THREE.MathUtils.clamp(brightness / FADE_IN_MAGNITUDES, 0, 1) * pointLikeness(dot, view);
+  dot.sprite.material.opacity = opacity;
+  dot.sprite.visible = opacity > 0;
+
+  const sizePx = 2 + 1.2 * THREE.MathUtils.clamp(brightness, 0, 8); // brighter points look bigger
+  dot.sprite.scale.setScalar(view.lengthFor(sizePx, view.distanceTo(pos)));
+}
+
 export function createPointsOfLight(bodies: SceneBody[]): PointsOfLight {
   const map = glowTexture();
-  const white = new THREE.Color(0xffffff);
-  const dots = bodies.map((sceneBody) => {
-    const { body, anchor } = sceneBody;
-    const color = new THREE.Color(body.color).lerp(white, 0.6);
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
-    );
-    anchor.add(sprite);
-    return { sceneBody, sprite, absMag: absoluteMagnitude(body.radiusKm, body.albedo ?? DEFAULT_ALBEDO) };
-  });
-  const pos = new THREE.Vector3();
+  const dots = bodies.map((sceneBody) => createDot(sceneBody, map));
 
   return {
-    update(camera, pxPerRad, limit) {
-      for (const { sceneBody, sprite, absMag } of dots) {
-        sceneBody.anchor.getWorldPosition(pos);
-        const dist = camera.position.distanceTo(pos);
-        const excess = limit - apparentMagnitude(absMag, pos.length(), dist, litFraction(pos, camera.position)); // magnitudes above the eye's limit
-        const diskPx = (radiusOf(sceneBody) / dist) * pxPerRad;
-        sprite.material.opacity = THREE.MathUtils.clamp(excess / 1.5, 0, 1) * THREE.MathUtils.clamp(1 - (diskPx - 1) / 3, 0, 1);
-        sprite.visible = sprite.material.opacity > 0;
-        sprite.scale.setScalar(((2 + 1.2 * THREE.MathUtils.clamp(excess, 0, 8)) * dist) / pxPerRad);
+    updateBrightness(view, faintestMagnitude) {
+      for (const dot of dots) {
+        updateDot(dot, view, faintestMagnitude);
       }
     },
   };

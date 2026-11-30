@@ -1,7 +1,7 @@
 #include <common>
 #include <logdepthbuf_pars_fragment>
 
-uniform sampler2D uMap;
+uniform sampler2D uPanorama;
 uniform mat3 uSceneToGalactic;
 uniform float uGain;
 varying vec3 vDir;
@@ -19,6 +19,6 @@ void main() {
     dx = dx2;
     dy = dy2;
   }
-  gl_FragColor = vec4(textureGrad(uMap, uv, dx, dy).rgb * uGain, 1.0);
+  gl_FragColor = vec4(textureGrad(uPanorama, uv, dx, dy).rgb * uGain, 1.0);
   #include <colorspace_fragment>
 }

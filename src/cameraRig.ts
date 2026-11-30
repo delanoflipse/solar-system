@@ -1,114 +1,130 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { DEG } from './astro/constants';
-import { radiusOf, type SceneBody } from './scene/solarSystem';
+import type { SceneBody } from './scene/solarSystem';
 
-/** Turns towards a body, zooms in at a constant log rate, then follows it; the mouse wheel zooms smoothly. */
+/** Flies to a body (turn towards it, then zoom in at a constant log rate) and then follows it; the wheel zooms smoothly. */
 export interface CameraRig {
   readonly focused: SceneBody;
-  /** Fly to a body, ending `dist` away (default: 5 radii). */
-  focus(target: SceneBody, dist?: number): void;
+  /** Fly to a body, ending `distance` away (default: 5 radii). */
+  flyTo(target: SceneBody, distance?: number): void;
   /** Follow a body from where the camera is now, without flying. */
   follow(target: SceneBody): void;
   update(dt: number): void;
 }
 
-const FLY_SECONDS = 2.5;
-const TURN = 0.3; // fraction of the flight spent turning before zooming
-const MAX_DIST = 3e8; // ~2000 AU: room for 10-year galactic trails
-const ease = (progress: number): number => progress * progress * (3 - 2 * progress); // smoothstep
+/** A flight from where the camera was to a body: first turn towards it, then zoom in. */
+interface Flight {
+  progress: number; // 0 → 1
+  startPosition: THREE.Vector3;
+  startDirection: THREE.Vector3;
+  endDistance: number;
+}
 
-export const pixelsPerRadian = (camera: THREE.PerspectiveCamera): number => window.innerHeight / 2 / Math.tan((camera.fov * DEG) / 2);
+const FLIGHT_SECONDS = 2.5;
+const TURN_SHARE = 0.3; // fraction of the flight spent turning before zooming
+const MAX_DISTANCE = 3e8; // ~2000 AU: room for 10-year galactic trails
+const CLOSEST_APPROACH = 1.1; // in body radii
+const WHEEL_ZOOM_PER_PIXEL = 0.0025; // log-distance per pixel of wheel movement
+const WHEEL_SMOOTHING = 10; // per second
 
-export function createCameraRig(camera: THREE.PerspectiveCamera, controls: OrbitControls, wheelTargets: HTMLElement[]): CameraRig {
+const smoothstep = (progress: number): number => progress * progress * (3 - 2 * progress);
+
+/** Turn first: the camera stays put while the view direction swings to the body. */
+function turnedDirection(flight: Flight, towardsBody: THREE.Vector3): THREE.Vector3 {
+  const turned = smoothstep(Math.min(1, flight.progress / TURN_SHARE));
+  const fullTurn = new THREE.Quaternion().setFromUnitVectors(flight.startDirection, towardsBody);
+  return flight.startDirection.clone().applyQuaternion(new THREE.Quaternion().slerp(fullTurn, turned));
+}
+
+/** Then zoom: approach along the original line of sight, with distance interpolated in log space. */
+function zoomedDistance(flight: Flight, bodyPos: THREE.Vector3): number {
+  const zoomed = smoothstep(Math.max(0, (flight.progress - TURN_SHARE) / (1 - TURN_SHARE)));
+  const startDistance = flight.startPosition.distanceTo(bodyPos);
+  return Math.exp(THREE.MathUtils.lerp(Math.log(startDistance), Math.log(flight.endDistance), zoomed));
+}
+
+export function createCameraRig(camera: THREE.PerspectiveCamera, controls: OrbitControls, inputElements: HTMLElement[]): CameraRig {
   let focused: SceneBody;
-  let zoomLog = 0; // pending wheel zoom, in log-distance units
-  const fly = { progress: 1, fromCam: new THREE.Vector3(), fromDir: new THREE.Vector3(), toDist: 1 };
-  const lastPos = new THREE.Vector3();
-  const minDistance = (): number => radiusOf(focused) * 1.1;
+  let pendingZoom = 0; // log-distance still to zoom
+  const flight: Flight = { progress: 1, startPosition: new THREE.Vector3(), startDirection: new THREE.Vector3(), endDistance: 1 };
+  const flying = (): boolean => flight.progress < 1;
+  const lastBodyPos = new THREE.Vector3();
 
-  const onWheel = (event: WheelEvent): void => {
+  const closestApproach = (): number => focused.radius * CLOSEST_APPROACH;
+
+  function onWheel(event: WheelEvent): void {
     event.preventDefault();
-    if (fly.progress < 1) {
+    if (flying()) {
       return;
-    } // no zooming mid-flight
-    zoomLog += Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 200) * 0.0025;
-  };
-  // Labels sit above the canvas and catch the wheel, so their layer listens too.
-  for (const element of wheelTargets) {
+    }
+    const pixels = Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 200);
+    pendingZoom += pixels * WHEEL_ZOOM_PER_PIXEL;
+  }
+  // Labels sit above the canvas and catch the wheel, so every input layer listens.
+  for (const element of inputElements) {
     element.addEventListener('wheel', onWheel, { passive: false });
   }
 
-  // Turn first: the camera stays put while the view direction swings to the body.
-  function viewDirection(toDir: THREE.Vector3): THREE.Vector3 {
-    const turn = ease(Math.min(1, fly.progress / TURN));
-    const fullTurn = new THREE.Quaternion().setFromUnitVectors(fly.fromDir, toDir);
-    return fly.fromDir.clone().applyQuaternion(new THREE.Quaternion().slerp(fullTurn, turn));
-  }
+  function flyStep(bodyPos: THREE.Vector3, dt: number): void {
+    flight.progress = Math.min(1, flight.progress + dt / FLIGHT_SECONDS);
 
-  // Then zoom: approach along the original line of sight, distance interpolated in log space.
-  function zoomDistance(pos: THREE.Vector3): number {
-    const zoom = ease(Math.max(0, (fly.progress - TURN) / (1 - TURN)));
-    return Math.exp(THREE.MathUtils.lerp(Math.log(fly.fromCam.distanceTo(pos)), Math.log(fly.toDist), zoom));
-  }
+    const towardsBody = bodyPos.clone().sub(flight.startPosition).normalize();
+    const distance = zoomedDistance(flight, bodyPos);
+    camera.position.copy(bodyPos).addScaledVector(towardsBody, -distance);
+    controls.target.copy(camera.position).addScaledVector(turnedDirection(flight, towardsBody), distance);
 
-  function flyStep(pos: THREE.Vector3, dt: number): void {
-    fly.progress = Math.min(1, fly.progress + dt / FLY_SECONDS);
-
-    const toDir = pos.clone().sub(fly.fromCam).normalize();
-    const dist = zoomDistance(pos);
-    camera.position.copy(pos).addScaledVector(toDir, -dist);
-    controls.target.copy(camera.position).addScaledVector(viewDirection(toDir), dist);
-
-    if (fly.progress === 1) {
-      controls.minDistance = minDistance();
+    if (!flying()) {
+      controls.minDistance = closestApproach();
     }
   }
 
-  // Smooth wheel zoom: consume a fraction of the pending zoom each frame.
-  function wheelZoom(dt: number): void {
-    const step = zoomLog * Math.min(1, dt * 10);
-    zoomLog -= step;
+  // Each frame consumes a fraction of the pending zoom, so the wheel feels smooth.
+  function applyWheelZoom(dt: number): void {
+    const step = pendingZoom * Math.min(1, dt * WHEEL_SMOOTHING);
+    pendingZoom -= step;
 
     const offset = camera.position.clone().sub(controls.target);
-    const dist = THREE.MathUtils.clamp(offset.length() * Math.exp(step), controls.minDistance, MAX_DIST);
-    camera.position.copy(controls.target).addScaledVector(offset.normalize(), dist);
+    const distance = THREE.MathUtils.clamp(offset.length() * Math.exp(step), controls.minDistance, MAX_DISTANCE);
+    camera.position.copy(controls.target).addScaledVector(offset.normalize(), distance);
   }
 
-  function followStep(pos: THREE.Vector3, dt: number): void {
-    const moved = pos.clone().sub(lastPos);
+  function followStep(bodyPos: THREE.Vector3, dt: number): void {
+    const moved = bodyPos.clone().sub(lastBodyPos);
     controls.target.add(moved);
     camera.position.add(moved);
-    wheelZoom(dt);
+    applyWheelZoom(dt);
   }
 
   return {
     get focused() {
       return focused;
     },
-    focus(target, dist) {
+
+    flyTo(target, distance) {
       focused = target;
-      fly.progress = 0;
-      fly.fromCam.copy(camera.position);
-      fly.fromDir.subVectors(controls.target, camera.position).normalize();
-      fly.toDist = dist ?? radiusOf(target) * 5;
+      flight.progress = 0;
+      flight.startPosition.copy(camera.position);
+      flight.startDirection.subVectors(controls.target, camera.position).normalize();
+      flight.endDistance = distance ?? target.radius * 5;
       controls.minDistance = 0;
-      zoomLog = 0;
+      pendingZoom = 0;
     },
+
     follow(target) {
       focused = target;
-      fly.progress = 1;
-      controls.minDistance = minDistance();
-      target.anchor.getWorldPosition(lastPos);
+      flight.progress = 1;
+      controls.minDistance = closestApproach();
+      target.position(lastBodyPos);
     },
+
     update(dt) {
-      const pos = focused.anchor.getWorldPosition(new THREE.Vector3());
-      if (fly.progress < 1) {
-        flyStep(pos, dt);
+      const bodyPos = focused.position(new THREE.Vector3());
+      if (flying()) {
+        flyStep(bodyPos, dt);
       } else {
-        followStep(pos, dt);
+        followStep(bodyPos, dt);
       }
-      lastPos.copy(pos);
+      lastBodyPos.copy(bodyPos);
     },
   };
 }
