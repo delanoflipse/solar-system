@@ -12,6 +12,10 @@ const SPEEDS: Record<string, number> = {
   '1 year / s': 31557600,
 };
 const TRAILS: Record<string, number> = { Off: 0, '1 year': 1, '3 years': 3, '10 years': 10 };
+const UPS: Record<string, Up> = { 'Planets level (ecliptic)': 'ecliptic', 'Milky Way level (galactic)': 'galactic' };
+
+/** Which plane the view keeps level. */
+export type Up = 'ecliptic' | 'galactic';
 
 export interface Settings {
   focus: string;
@@ -21,6 +25,7 @@ export interface Settings {
   milkyWay: boolean;
   milkyWayGain: number;
   trailYears: number;
+  up: Up;
   orbits: boolean;
   labels: boolean;
   asteroids: boolean;
@@ -39,6 +44,7 @@ export interface Actions {
   jumpToToday(): void;
   overview(): void;
   trailChanged(years: number): void;
+  upChanged(up: Up): void;
 }
 
 export interface UI {
@@ -68,6 +74,7 @@ function defaultSettings(): Settings {
     milkyWay: true,
     milkyWayGain: 0.7,
     trailYears: 0,
+    up: 'ecliptic',
     orbits: true,
     labels: true,
     asteroids: true,
@@ -119,6 +126,7 @@ export function createUI(toggles: Toggles, actions: Actions): UI {
 
   pauseOnSpace(settings, gui.add(settings, 'speed', SPEEDS).name('Time speed'));
   gui.add(settings, 'trailYears', TRAILS).name('Galactic trail').onChange(actions.trailChanged);
+  gui.add(settings, 'up', UPS).name('Keep level').onChange(actions.upChanged);
 
   const orbitsCtrl = gui.add(settings, 'orbits').name('Show orbits').onChange(togglesVisibilityOf(toggles.orbits));
   const labelsCtrl = gui.add(settings, 'labels').name('Show labels');

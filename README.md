@@ -22,6 +22,7 @@ yarn lint         # oxlint (GLSL and shell scripts follow the same rules by hand
 - **Pluto & Charon:** Pluto on JPL's elements, Charon as its moon.
 - **Earth:** physically based ocean sunglint (Fresnel, wave-rough oceans, matte land), normal map, night-side city lights, cloud layer.
 - **Galactic motion:** _Galactic trail_ draws the paths of the Sun and planets as the Sun orbits the Milky Way's centre (8.2 kpc, 233 km/s, ~49 AU per year), so the planets trace stretched helices behind it. Trails are recomputed from the orbits each frame, capped at 2048 points per body (Mercury's trail is shorter at long settings). The Sun's peculiar motion is ignored.
+- **Keep level:** keep the planets' orbital plane (ecliptic) level, or tilt ~60° so the Milky Way's plane (galactic) is level and its band runs along the horizon.
 - **Overview / realistic:** one button toggles between the map view (orbits, labels) and what the eye would see (nothing drawn on top). Sizes are always real.
 - **Time:** Space pauses/resumes; pause or run from real time up to 1 year/s; _Jump to today_ resets the date.
 

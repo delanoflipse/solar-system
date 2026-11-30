@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { KM } from './astro/constants';
 import { GALACTIC_CENTRE } from './astro/galaxy';
+import { ECLIPTIC_NORTH, GALACTIC_NORTH } from './astro/coordinates';
 import { NAKED_EYE_LIMIT } from './astro/photometry';
 import { SUN } from './data/bodies';
 import { createStage } from './stage';
@@ -59,6 +60,7 @@ const ui = createUI(
     jumpToToday: () => clock.jumpToToday(),
     overview: () => focusOn('Sun', OVERVIEW_DISTANCE),
     trailChanged: pullBackToFitTrail,
+    upChanged: (up) => rig.levelTo(up === 'galactic' ? GALACTIC_NORTH : ECLIPTIC_NORTH),
   },
 );
 const { settings } = ui;

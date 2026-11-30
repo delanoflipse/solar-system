@@ -24,3 +24,9 @@ export const GALACTIC_TO_SCENE = SCENE_TO_GALACTIC.clone().transpose();
 export function equatorialToScene(ra: number, dec: number, out: THREE.Vector3): THREE.Vector3 {
   return out.set(Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)).applyMatrix3(EQUATORIAL_TO_SCENE);
 }
+
+/** Up for the planets' orbital plane (the ecliptic). */
+export const ECLIPTIC_NORTH = new THREE.Vector3(0, 1, 0);
+
+/** Up for the Milky Way's plane: the north galactic pole, in scene coords. */
+export const GALACTIC_NORTH = new THREE.Vector3(0, 0, 1).applyMatrix3(GALACTIC_TO_SCENE);

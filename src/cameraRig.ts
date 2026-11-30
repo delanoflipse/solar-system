@@ -9,6 +9,8 @@ export interface CameraRig {
   flyTo(target: SceneBody, distance?: number): void;
   /** Follow a body from where the camera is now, without flying. */
   follow(target: SceneBody): void;
+  /** Tilt the view so `up` points up on screen, e.g. galactic north to see the Milky Way level. */
+  levelTo(up: THREE.Vector3): void;
   update(dt: number): void;
 }
 
@@ -33,6 +35,8 @@ const MAX_DISTANCE = 3e8; // ~2000 AU: room for 10-year galactic trails
 const CLOSEST_APPROACH = 1.1; // in body radii
 const WHEEL_ZOOM_PER_PIXEL = 0.0025; // log-distance per pixel of wheel movement
 const WHEEL_SMOOTHING = 10; // per second
+const LEVEL_SMOOTHING = 4; // per second: the view settles on a new "up" in about a second
+const SCREEN_UP = new THREE.Vector3(0, 1, 0);
 
 /** Eases in and out with zero speed and zero acceleration at both ends, so the flight never jolts. */
 const smootherstep = (progress: number): number => progress ** 3 * (progress * (progress * 6 - 15) + 10);
@@ -50,6 +54,7 @@ function logLerp(from: number, to: number, fraction: number): number {
 export function createCameraRig(camera: THREE.PerspectiveCamera, controls: OrbitControls, inputElements: HTMLElement[]): CameraRig {
   let focused: SceneBody;
   let pendingZoom = 0; // log-distance still to zoom
+  const targetUp = camera.up.clone();
   const flight: Flight = {
     progress: 1,
     startSide: new THREE.Vector3(),
@@ -103,6 +108,24 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
     camera.position.copy(controls.target).addScaledVector(offset.normalize(), distance);
   }
 
+  // OrbitControls caches the rotation from camera.up to its internal "up" when constructed; refresh it so orbiting
+  // with the mouse keeps the new up.
+  // shortcut: writes OrbitControls' private _quat/_quatInverse; switch if three.js exposes a public way to change up.
+  function syncControlsWithUp(): void {
+    const cached = controls as unknown as { _quat: THREE.Quaternion; _quatInverse: THREE.Quaternion };
+    cached._quat.setFromUnitVectors(camera.up, SCREEN_UP);
+    cached._quatInverse.copy(cached._quat).invert();
+  }
+
+  // Each frame swings camera.up part of the way to the target, so the view tilts smoothly.
+  function levelStep(dt: number): void {
+    if (camera.up.angleTo(targetUp) < 1e-6) {
+      return;
+    }
+    camera.up.lerp(targetUp, Math.min(1, dt * LEVEL_SMOOTHING)).normalize();
+    syncControlsWithUp();
+  }
+
   function followStep(bodyPos: THREE.Vector3, dt: number): void {
     const moved = bodyPos.clone().sub(lastBodyPos);
     controls.target.add(moved);
@@ -137,7 +160,13 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
       target.position(lastBodyPos);
     },
 
+    levelTo(up) {
+      targetUp.copy(up).normalize();
+    },
+
     update(dt) {
+      levelStep(dt);
+
       const bodyPos = focused.position(new THREE.Vector3());
       if (flying()) {
         flyStep(bodyPos, dt);
