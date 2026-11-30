@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { SUN, PLANETS, MOONS, ASTEROIDS, type Body, type Moon } from '../data/bodies';
 import { KM, DEG, centuriesSinceJ2000 } from '../astro/constants';
-import { keplerPosition } from '../astro/kepler';
+import { driftFromDrawnOrbit, keplerPosition } from '../astro/kepler';
 import type { View } from '../view';
 import { bodyMaterial } from './materials';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
 import { makeLabel } from './labels';
-import { orbitLine, circleLine } from './orbitLines';
+import { orbitLine, redrawOrbit, circleLine } from './orbitLines';
 import type { PreciseLine } from './floatingOrigin';
 import type { TextureLoader } from './textures';
 
@@ -104,6 +104,27 @@ function orbitPlane(moon: Moon, parent: SceneBody & BodyParts): THREE.Object3D {
 
 // --- Motion --------------------------------------------------------------------
 
+const MAX_ORBIT_DRIFT_IN_RADII = 0.1; // redraw an orbit once its body has drifted this far off the drawn line
+
+/** An orbit line and the moment (Julian centuries after J2000) its ellipse was drawn for. */
+interface DrawnOrbit {
+  body: Body;
+  line: PreciseLine;
+  drawnAt: number;
+}
+
+/** Orbital elements change slowly, so a body gradually leaves the ellipse drawn earlier; redraw it once that shows. */
+function keepOrbitsUnderBodies(orbits: DrawnOrbit[], centuries: number): void {
+  for (const orbit of orbits) {
+    const { body } = orbit;
+    const drift = driftFromDrawnOrbit(body.elements!, body.rates!, orbit.drawnAt, centuries);
+    if (drift > MAX_ORBIT_DRIFT_IN_RADII * body.radiusKm * KM) {
+      redrawOrbit(orbit.line, body, centuries);
+      orbit.drawnAt = centuries;
+    }
+  }
+}
+
 function followOrbits(bodies: (SceneBody & BodyParts)[], centuries: number): void {
   for (const { body, anchor } of bodies) {
     keplerPosition(body.elements!, body.rates!, centuries, anchor.position);
@@ -161,10 +182,14 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
   scene.add(asteroidLayer);
   const asteroids = ASTEROIDS.map((asteroid) => place(asteroid, asteroidLayer, asteroid.lumpiness));
 
-  const planetOrbits = PLANETS.map((planet) => orbitLine(planet.elements!, planet.rates!, now, planet.color));
-  const asteroidOrbits = ASTEROIDS.map((asteroid) => orbitLine(asteroid.elements!, asteroid.rates!, now, asteroid.color, 0.18));
+  const planetOrbits = PLANETS.map((planet) => orbitLine(planet, now));
+  const asteroidOrbits = ASTEROIDS.map((asteroid) => orbitLine(asteroid, now, 0.18));
   scene.add(...planetOrbits.map((orbit) => orbit.line));
   asteroidLayer.add(...asteroidOrbits.map((orbit) => orbit.line));
+  const drawnOrbits: DrawnOrbit[] = [
+    ...PLANETS.map((body, index) => ({ body, line: planetOrbits[index], drawnAt: now })),
+    ...ASTEROIDS.map((body, index) => ({ body, line: asteroidOrbits[index], drawnAt: now })),
+  ];
 
   const sunlit = [...planets, ...moons, ...asteroids];
   const all = [sun, ...sunlit];
@@ -186,6 +211,7 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
       const centuries = centuriesSinceJ2000(simMs);
       const hours = centuries * 36525 * 24;
       followOrbits([...planets, ...asteroids], centuries);
+      keepOrbitsUnderBodies(drawnOrbits, centuries);
       circleParents(moons, hours);
       spin(all, hours);
     },

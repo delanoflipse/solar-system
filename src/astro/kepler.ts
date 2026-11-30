@@ -45,12 +45,8 @@ export function ellipsePoint(elements: Elements, eccentricAnomaly: number, out: 
   return out.set(eclX, eclZ, -eclY).multiplyScalar(AU);
 }
 
-/** Heliocentric position `centuries` Julian centuries after J2000, solving Kepler's equation. */
-export function keplerPosition(j2000: Elements, rates: Elements, centuries: number, out = new THREE.Vector3()): THREE.Vector3 {
-  const elements = elementsAt(j2000, rates, centuries);
-  const meanAnomaly = (((((elements.meanLongitude - elements.perihelion) % 360) + 540) % 360) - 180) * DEG;
-  const eccentricity = elements.eccentricity;
-  // Newton's method on E − e·sin E = M.
+/** Solve Kepler's equation E − e·sin E = M for the eccentric anomaly (Newton's method). */
+function eccentricAnomalyFor(meanAnomaly: number, eccentricity: number): number {
   let eccentricAnomaly = meanAnomaly + eccentricity * Math.sin(meanAnomaly);
   for (let iteration = 0; iteration < 10; iteration++) {
     const step =
@@ -60,5 +56,27 @@ export function keplerPosition(j2000: Elements, rates: Elements, centuries: numb
       break;
     }
   }
-  return ellipsePoint(elements, eccentricAnomaly, out);
+  return eccentricAnomaly;
+}
+
+/** Heliocentric position of a body with these elements (its mean longitude says where along the orbit it is). */
+function positionFromElements(elements: Elements, out: THREE.Vector3): THREE.Vector3 {
+  const meanAnomaly = (((((elements.meanLongitude - elements.perihelion) % 360) + 540) % 360) - 180) * DEG;
+  return ellipsePoint(elements, eccentricAnomalyFor(meanAnomaly, elements.eccentricity), out);
+}
+
+/** Heliocentric position `centuries` Julian centuries after J2000. */
+export function keplerPosition(j2000: Elements, rates: Elements, centuries: number, out = new THREE.Vector3()): THREE.Vector3 {
+  return positionFromElements(elementsAt(j2000, rates, centuries), out);
+}
+
+/**
+ * How far (scene units) a body has drifted from its orbit as drawn at `drawnCenturies`: its true position now versus
+ * the same point (same mean anomaly) on the drawn ellipse. Zero for orbits whose shape doesn't change.
+ */
+export function driftFromDrawnOrbit(j2000: Elements, rates: Elements, drawnCenturies: number, nowCenturies: number): number {
+  const now = elementsAt(j2000, rates, nowCenturies);
+  const drawn = elementsAt(j2000, rates, drawnCenturies);
+  const sameSpotOnDrawn = { ...drawn, meanLongitude: drawn.perihelion + (now.meanLongitude - now.perihelion) };
+  return positionFromElements(now, new THREE.Vector3()).distanceTo(positionFromElements(sameSpotOnDrawn, new THREE.Vector3()));
 }

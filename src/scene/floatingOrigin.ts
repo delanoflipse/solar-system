@@ -41,6 +41,12 @@ function uploadRelativeTo(origin: THREE.Vector3, { line, worldPositions }: Preci
   line.position.copy(origin); // three.js combines this with the camera in double precision on the CPU
 }
 
+/** Swap in new world positions (same vertex count), keeping the line's current origin. */
+export function setWorldPositions(precise: PreciseLine, worldPositions: Float64Array): void {
+  precise.worldPositions = worldPositions;
+  uploadRelativeTo(precise.line.position.clone(), precise);
+}
+
 export function createFloatingOrigin(): FloatingOrigin {
   const position = new THREE.Vector3();
   const lines: PreciseLine[] = [];
