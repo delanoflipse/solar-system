@@ -25,3 +25,7 @@ dist-ssr
 
 # Downloaded by scripts/fetch-textures.sh
 public/textures
+
+# Yarn
+.yarn/*
+!.yarn/releases

@@ -3,11 +3,12 @@
 True-scale solar system in Three.js + TypeScript.
 
 ```sh
-npm install
+corepack enable   # once; provides the pinned Yarn
+yarn install
 ./scripts/fetch-textures.sh   # only needed if public/textures is empty
-npm run dev
-npm test         # astronomy maths
-npm run format   # Prettier (GLSL in src/shaders is formatted by hand)
+yarn dev
+yarn test         # astronomy maths
+yarn format       # Prettier (GLSL in src/shaders is formatted by hand)
 ```
 
 - **Scale:** 1 scene unit = 1000 km. Real radii and real orbital distances; a logarithmic depth buffer handles the range.
@@ -25,7 +26,7 @@ npm run format   # Prettier (GLSL in src/shaders is formatted by hand)
 
 ## Code layout
 
-- `src/astro/` – pure astronomy maths: units and time, Kepler orbits, coordinate frames, the Sun's galactic orbit, magnitudes. Tested (`npm test`).
+- `src/astro/` – pure astronomy maths: units and time, Kepler orbits, coordinate frames, the Sun's galactic orbit, magnitudes. Tested (`yarn test`).
 - `src/data/` – bodies: sizes, orbital elements, albedos, textures.
 - `src/scene/` – three.js objects: the solar system, sky, Sun glare, asteroid belt, galactic trails, points of light.
 - `src/shaders/` – GLSL, imported with Vite's `?raw`.
