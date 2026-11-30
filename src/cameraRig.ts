@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { SceneBody } from './scene/solarSystem';
 
-/** Flies to a body (turn towards it, then zoom in at a constant log rate) and then follows it; the wheel zooms smoothly. */
+/** Flies to a body (turning towards it while zooming in, in log distance) and then follows it; the wheel zooms smoothly. */
 export interface CameraRig {
   readonly focused: SceneBody;
   /** Fly to a body, ending `distance` away (default: 5 radii). */
@@ -12,7 +12,7 @@ export interface CameraRig {
   update(dt: number): void;
 }
 
-/** A flight from where the camera was to a body: first turn towards it, then zoom in. */
+/** A flight from where the camera was to a body: turn towards it and zoom in, the two overlapping. */
 interface Flight {
   progress: number; // 0 → 1
   startPosition: THREE.Vector3;
@@ -21,7 +21,9 @@ interface Flight {
 }
 
 const FLIGHT_SECONDS = 2.5;
-const TURN_SHARE = 0.3; // fraction of the flight spent turning before zooming
+// Parts of the flight (0 → 1) spent turning and zooming. They overlap so the motion never comes to a stop in between.
+const TURN_PHASE = { start: 0, end: 0.45 };
+const ZOOM_PHASE = { start: 0.15, end: 1 };
 const MAX_DISTANCE = 3e8; // ~2000 AU: room for 10-year galactic trails
 const CLOSEST_APPROACH = 1.1; // in body radii
 const WHEEL_ZOOM_PER_PIXEL = 0.0025; // log-distance per pixel of wheel movement
@@ -29,16 +31,21 @@ const WHEEL_SMOOTHING = 10; // per second
 
 const smoothstep = (progress: number): number => progress * progress * (3 - 2 * progress);
 
-/** Turn first: the camera stays put while the view direction swings to the body. */
+/** How far through a phase the flight is, eased in and out (0 before it starts, 1 after it ends). */
+function phaseProgress(flight: Flight, phase: { start: number; end: number }): number {
+  return smoothstep(THREE.MathUtils.clamp((flight.progress - phase.start) / (phase.end - phase.start), 0, 1));
+}
+
+/** The view direction swings from where the camera was looking to the body. */
 function turnedDirection(flight: Flight, towardsBody: THREE.Vector3): THREE.Vector3 {
-  const turned = smoothstep(Math.min(1, flight.progress / TURN_SHARE));
+  const turned = phaseProgress(flight, TURN_PHASE);
   const fullTurn = new THREE.Quaternion().setFromUnitVectors(flight.startDirection, towardsBody);
   return flight.startDirection.clone().applyQuaternion(new THREE.Quaternion().slerp(fullTurn, turned));
 }
 
-/** Then zoom: approach along the original line of sight, with distance interpolated in log space. */
+/** The camera approaches along its line to the body, with distance interpolated in log space. */
 function zoomedDistance(flight: Flight, bodyPos: THREE.Vector3): number {
-  const zoomed = smoothstep(Math.max(0, (flight.progress - TURN_SHARE) / (1 - TURN_SHARE)));
+  const zoomed = phaseProgress(flight, ZOOM_PHASE);
   const startDistance = flight.startPosition.distanceTo(bodyPos);
   return Math.exp(THREE.MathUtils.lerp(Math.log(startDistance), Math.log(flight.endDistance), zoomed));
 }
