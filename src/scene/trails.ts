@@ -11,8 +11,8 @@ import type { SceneBody } from './solarSystem';
  * Recomputed from the orbital elements each frame, so nothing accumulates: at most TRAIL_POINTS per body.
  */
 export interface Trails {
-  /** Show where everything was over the past `years` (0 hides the trails). */
-  draw(simMs: number, years: number): void;
+  /** Show where everything was over the past `years` (0 hides the trails), precise near `origin`. */
+  draw(simMs: number, years: number, origin: THREE.Vector3): void;
 }
 
 interface Trail {
@@ -43,12 +43,13 @@ function galacticPosition(body: Body, timeMs: number, nowMs: number, out: THREE.
   if (body.elements) {
     keplerPosition(body.elements, body.rates!, centuriesSinceJ2000(timeMs), out);
   } else {
-    out.set(0, 0, 0);
-  } // the Sun
+    out.set(0, 0, 0); // the Sun
+  }
   return out.add(galacticOffset(timeMs - nowMs, offset));
 }
 
-function fillTrail({ body, line, minStepMs }: Trail, simMs: number, lengthMs: number): void {
+// Positions are written relative to `origin` (see floatingOrigin.ts): trails reach hundreds of AU.
+function fillTrail({ body, line, minStepMs }: Trail, simMs: number, lengthMs: number, origin: THREE.Vector3): void {
   const step = Math.min(minStepMs, lengthMs / (TRAIL_POINTS - 1));
   const samples = Math.min(TRAIL_POINTS - 1, Math.ceil(lengthMs / step));
   const gridMs = Math.floor(simMs / step) * step; // samples on a fixed grid so the line doesn't shimmer
@@ -56,11 +57,12 @@ function fillTrail({ body, line, minStepMs }: Trail, simMs: number, lengthMs: nu
   const attr = line.geometry.attributes.position as THREE.BufferAttribute;
   for (let sample = 0; sample <= samples; sample++) {
     const timeMs = sample === 0 ? simMs : gridMs - (sample - 1) * step;
-    galacticPosition(body, timeMs, simMs, pos);
+    galacticPosition(body, timeMs, simMs, pos).sub(origin);
     attr.setXYZ(sample, pos.x, pos.y, pos.z);
   }
 
   attr.needsUpdate = true;
+  line.position.copy(origin);
   line.geometry.setDrawRange(0, samples + 1);
 }
 
@@ -68,12 +70,12 @@ export function createTrails(scene: THREE.Scene, bodies: SceneBody[]): Trails {
   const trails = bodies.map(({ body }) => createTrail(scene, body));
 
   return {
-    draw(simMs, years) {
+    draw(simMs, years, origin) {
       const lengthMs = years * YEAR_MS;
       for (const trail of trails) {
         trail.line.visible = lengthMs > 0;
         if (trail.line.visible) {
-          fillTrail(trail, simMs, lengthMs);
+          fillTrail(trail, simMs, lengthMs, origin);
         }
       }
     },

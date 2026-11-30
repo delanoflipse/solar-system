@@ -36,7 +36,7 @@ Before committing, make sure `yarn test`, `yarn format`, `yarn lint`, `yarn tsc 
 
 ## Tests
 
-Vitest, with tests next to the code (`*.test.ts`). Keep them small and readable, and only test what matters: maths, coordinates and photometry.
+Vitest, with tests next to the code (`*.test.ts`). Keep them small and readable, and only test what matters: maths, coordinates, photometry and numerical precision.
 
 ## Git
 

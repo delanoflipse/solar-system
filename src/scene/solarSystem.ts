@@ -8,6 +8,7 @@ import { bodyMaterial } from './materials';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
 import { makeLabel } from './labels';
 import { orbitLine, circleLine } from './orbitLines';
+import type { PreciseLine } from './floatingOrigin';
 import type { TextureLoader } from './textures';
 
 /** A body as placed in the scene. */
@@ -44,7 +45,10 @@ export interface SolarSystem {
   byName: Map<string, SceneBody>;
   /** Toggled by "Show asteroids"; holds the large asteroids, their orbits and any added asteroid layers. */
   asteroidLayer: THREE.Group;
+  /** Every orbit line, for showing and hiding. */
   orbitLines: THREE.Line[];
+  /** Orbits drawn in Sun-centred coordinates, which need a floating origin to stay precise up close. */
+  heliocentricOrbits: PreciseLine[];
   /** Put every body where it is, and turned how it is, at a simulated moment. */
   moveTo(simMs: number): void;
   /** Labels mark bodies too small to see; moon labels wait until their orbit is visibly wide. */
@@ -159,8 +163,8 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
 
   const planetOrbits = PLANETS.map((planet) => orbitLine(planet.elements!, planet.rates!, now, planet.color));
   const asteroidOrbits = ASTEROIDS.map((asteroid) => orbitLine(asteroid.elements!, asteroid.rates!, now, asteroid.color, 0.18));
-  scene.add(...planetOrbits);
-  asteroidLayer.add(...asteroidOrbits);
+  scene.add(...planetOrbits.map((orbit) => orbit.line));
+  asteroidLayer.add(...asteroidOrbits.map((orbit) => orbit.line));
 
   const sunlit = [...planets, ...moons, ...asteroids];
   const all = [sun, ...sunlit];
@@ -171,7 +175,12 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
     sunlit,
     asteroidLayer,
     byName: new Map(all.map((sceneBody) => [sceneBody.body.name, sceneBody])),
-    orbitLines: [...planetOrbits, ...moons.map((moon) => moon.orbit), ...asteroidOrbits],
+    orbitLines: [
+      ...planetOrbits.map((orbit) => orbit.line),
+      ...moons.map((moon) => moon.orbit),
+      ...asteroidOrbits.map((orbit) => orbit.line),
+    ],
+    heliocentricOrbits: [...planetOrbits, ...asteroidOrbits],
 
     moveTo(simMs) {
       const centuries = centuriesSinceJ2000(simMs);

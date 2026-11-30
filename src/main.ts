@@ -12,6 +12,7 @@ import { createSky } from './scene/sky';
 import { createSunGlare } from './scene/sunGlare';
 import { createBelt } from './scene/belt';
 import { createTrails } from './scene/trails';
+import { createFloatingOrigin } from './scene/floatingOrigin';
 import { createPointsOfLight } from './scene/pointsOfLight';
 import { makeLabel } from './scene/labels';
 import { createCameraRig } from './cameraRig';
@@ -41,6 +42,8 @@ const belt = createBelt(system.asteroidLayer);
 const trails = createTrails(scene, [system.sun, ...system.planets]);
 const sunGlare = createSunGlare(scene, SUN.radiusKm * KM);
 const pointsOfLight = createPointsOfLight(system.sunlit);
+const origin = createFloatingOrigin();
+origin.track(system.heliocentricOrbits);
 
 const view = createView(camera);
 const eye = createEye();
@@ -78,10 +81,12 @@ function moveEverything(dt: number): void {
   clock.advance(dt, settings.speed);
   system.moveTo(clock.nowMs);
   belt.moveTo(clock.nowMs);
-  trails.draw(clock.nowMs, settings.trailYears);
 
   rig.update(dt);
   controls.update();
+
+  origin.follow(camera.position, camera.position.distanceTo(controls.target));
+  trails.draw(clock.nowMs, settings.trailYears, origin.position);
 }
 
 /** Overview keeps the sky as a dark-adapted eye sees it; realistic lets the Sun's glare wash it out. */
