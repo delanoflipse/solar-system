@@ -8,7 +8,8 @@ yarn install
 ./scripts/fetch-textures.sh   # only needed if public/textures is empty
 yarn dev
 yarn test         # astronomy maths
-yarn format       # Prettier (GLSL in src/shaders is formatted by hand)
+yarn format       # oxfmt
+yarn lint         # oxlint (GLSL and shell scripts follow the same rules by hand)
 ```
 
 - **Scale:** 1 scene unit = 1000 km. Real radii and real orbital distances; a logarithmic depth buffer handles the range.

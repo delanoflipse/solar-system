@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {},
+  "rules": {
+    "curly": ["error", "all"],
+    "id-length": ["error", { "min": 2, "properties": "never" }]
+  },
+  "ignorePatterns": ["dist", ".yarn"]
+}
