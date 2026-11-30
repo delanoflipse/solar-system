@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { SceneBody } from './scene/solarSystem';
 
-/** Flies to a body (turning towards it while zooming in, in log distance) and then follows it; the wheel zooms smoothly. */
+/** Flies to a body along a curve (swinging around it while closing in) and then follows it; the wheel zooms smoothly. */
 export interface CameraRig {
   readonly focused: SceneBody;
   /** Fly to a body, ending `distance` away (default: 5 radii). */
@@ -12,48 +12,52 @@ export interface CameraRig {
   update(dt: number): void;
 }
 
-/** A flight from where the camera was to a body: turn towards it and zoom in, the two overlapping. */
+/**
+ * A curved flight to a body. Positions are relative to the body, so the curve follows it as it moves:
+ * the camera's side of the body swings from where it started to the side it was looking from, while the
+ * distance shrinks in log space. The arc does most of the turning, so the view ends up roughly where it was
+ * pointing, with the body now in front.
+ */
 interface Flight {
   progress: number; // 0 → 1
-  startPosition: THREE.Vector3;
-  startDirection: THREE.Vector3;
+  startSide: THREE.Vector3; // unit vector from the body to the camera at the start
+  endSide: THREE.Vector3; // unit vector from the body to the camera at the end
+  startDistance: number;
   endDistance: number;
+  startLook: THREE.Vector3; // where the camera was looking at the start
 }
 
 const FLIGHT_SECONDS = 2.5;
-// Parts of the flight (0 → 1) spent turning and zooming. They overlap so the motion never comes to a stop in between.
-const TURN_PHASE = { start: 0, end: 0.45 };
-const ZOOM_PHASE = { start: 0.15, end: 1 };
+const LOOK_SHARE = 0.5; // the view settles on the body within this part of the flight
 const MAX_DISTANCE = 3e8; // ~2000 AU: room for 10-year galactic trails
 const CLOSEST_APPROACH = 1.1; // in body radii
 const WHEEL_ZOOM_PER_PIXEL = 0.0025; // log-distance per pixel of wheel movement
 const WHEEL_SMOOTHING = 10; // per second
 
-const smoothstep = (progress: number): number => progress * progress * (3 - 2 * progress);
+/** Eases in and out with zero speed and zero acceleration at both ends, so the flight never jolts. */
+const smootherstep = (progress: number): number => progress ** 3 * (progress * (progress * 6 - 15) + 10);
 
-/** How far through a phase the flight is, eased in and out (0 before it starts, 1 after it ends). */
-function phaseProgress(flight: Flight, phase: { start: number; end: number }): number {
-  return smoothstep(THREE.MathUtils.clamp((flight.progress - phase.start) / (phase.end - phase.start), 0, 1));
+/** Rotate unit vector `from` towards `to` by a fraction of the angle between them. */
+function swing(from: THREE.Vector3, to: THREE.Vector3, fraction: number): THREE.Vector3 {
+  const fullSwing = new THREE.Quaternion().setFromUnitVectors(from, to);
+  return from.clone().applyQuaternion(new THREE.Quaternion().slerp(fullSwing, fraction));
 }
 
-/** The view direction swings from where the camera was looking to the body. */
-function turnedDirection(flight: Flight, towardsBody: THREE.Vector3): THREE.Vector3 {
-  const turned = phaseProgress(flight, TURN_PHASE);
-  const fullTurn = new THREE.Quaternion().setFromUnitVectors(flight.startDirection, towardsBody);
-  return flight.startDirection.clone().applyQuaternion(new THREE.Quaternion().slerp(fullTurn, turned));
-}
-
-/** The camera approaches along its line to the body, with distance interpolated in log space. */
-function zoomedDistance(flight: Flight, bodyPos: THREE.Vector3): number {
-  const zoomed = phaseProgress(flight, ZOOM_PHASE);
-  const startDistance = flight.startPosition.distanceTo(bodyPos);
-  return Math.exp(THREE.MathUtils.lerp(Math.log(startDistance), Math.log(flight.endDistance), zoomed));
+function logLerp(from: number, to: number, fraction: number): number {
+  return Math.exp(THREE.MathUtils.lerp(Math.log(from), Math.log(to), fraction));
 }
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, controls: OrbitControls, inputElements: HTMLElement[]): CameraRig {
   let focused: SceneBody;
   let pendingZoom = 0; // log-distance still to zoom
-  const flight: Flight = { progress: 1, startPosition: new THREE.Vector3(), startDirection: new THREE.Vector3(), endDistance: 1 };
+  const flight: Flight = {
+    progress: 1,
+    startSide: new THREE.Vector3(),
+    endSide: new THREE.Vector3(),
+    startDistance: 1,
+    endDistance: 1,
+    startLook: new THREE.Vector3(),
+  };
   const flying = (): boolean => flight.progress < 1;
   const lastBodyPos = new THREE.Vector3();
 
@@ -74,11 +78,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
 
   function flyStep(bodyPos: THREE.Vector3, dt: number): void {
     flight.progress = Math.min(1, flight.progress + dt / FLIGHT_SECONDS);
+    const along = smootherstep(flight.progress);
 
-    const towardsBody = bodyPos.clone().sub(flight.startPosition).normalize();
-    const distance = zoomedDistance(flight, bodyPos);
-    camera.position.copy(bodyPos).addScaledVector(towardsBody, -distance);
-    controls.target.copy(camera.position).addScaledVector(turnedDirection(flight, towardsBody), distance);
+    const side = swing(flight.startSide, flight.endSide, along);
+    const distance = logLerp(flight.startDistance, flight.endDistance, along);
+    camera.position.copy(bodyPos).addScaledVector(side, distance);
+
+    const towardsBody = side.clone().negate();
+    const look = swing(flight.startLook, towardsBody, smootherstep(Math.min(1, flight.progress / LOOK_SHARE)));
+    controls.target.copy(camera.position).addScaledVector(look, distance);
 
     if (!flying()) {
       controls.minDistance = closestApproach();
@@ -108,10 +116,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
     },
 
     flyTo(target, distance) {
+      const bodyPos = target.position(new THREE.Vector3());
+      const fromBody = camera.position.clone().sub(bodyPos);
+
       focused = target;
       flight.progress = 0;
-      flight.startPosition.copy(camera.position);
-      flight.startDirection.subVectors(controls.target, camera.position).normalize();
+      flight.startSide.copy(fromBody).normalize();
+      flight.startDistance = fromBody.length();
+      flight.startLook.subVectors(controls.target, camera.position).normalize();
+      flight.endSide.copy(flight.startLook).negate(); // arrive looking the way the camera was already looking
       flight.endDistance = distance ?? target.radius * 5;
       controls.minDistance = 0;
       pendingZoom = 0;
