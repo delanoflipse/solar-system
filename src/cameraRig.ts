@@ -29,36 +29,57 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
 
   const onWheel = (event: WheelEvent): void => {
     event.preventDefault();
-    if (fly.progress >= 1) zoomLog += Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 200) * 0.0025;
+    if (fly.progress < 1) {
+      return;
+    } // no zooming mid-flight
+    zoomLog += Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 200) * 0.0025;
   };
   // Labels sit above the canvas and catch the wheel, so their layer listens too.
-  for (const element of wheelTargets) element.addEventListener('wheel', onWheel, { passive: false });
+  for (const element of wheelTargets) {
+    element.addEventListener('wheel', onWheel, { passive: false });
+  }
+
+  // Turn first: the camera stays put while the view direction swings to the body.
+  function viewDirection(toDir: THREE.Vector3): THREE.Vector3 {
+    const turn = ease(Math.min(1, fly.progress / TURN));
+    const fullTurn = new THREE.Quaternion().setFromUnitVectors(fly.fromDir, toDir);
+    return fly.fromDir.clone().applyQuaternion(new THREE.Quaternion().slerp(fullTurn, turn));
+  }
+
+  // Then zoom: approach along the original line of sight, distance interpolated in log space.
+  function zoomDistance(pos: THREE.Vector3): number {
+    const zoom = ease(Math.max(0, (fly.progress - TURN) / (1 - TURN)));
+    return Math.exp(THREE.MathUtils.lerp(Math.log(fly.fromCam.distanceTo(pos)), Math.log(fly.toDist), zoom));
+  }
 
   function flyStep(pos: THREE.Vector3, dt: number): void {
     fly.progress = Math.min(1, fly.progress + dt / FLY_SECONDS);
-    // Turn: camera stays put while the view direction swings to the body.
-    const turn = ease(Math.min(1, fly.progress / TURN));
+
     const toDir = pos.clone().sub(fly.fromCam).normalize();
-    const fullTurn = new THREE.Quaternion().setFromUnitVectors(fly.fromDir, toDir);
-    const dir = fly.fromDir.clone().applyQuaternion(new THREE.Quaternion().slerp(fullTurn, turn));
-    // Zoom: approach along the original line of sight, distance interpolated in log space.
-    const zoom = ease(Math.max(0, (fly.progress - TURN) / (1 - TURN)));
-    const dist = Math.exp(THREE.MathUtils.lerp(Math.log(fly.fromCam.distanceTo(pos)), Math.log(fly.toDist), zoom));
+    const dist = zoomDistance(pos);
     camera.position.copy(pos).addScaledVector(toDir, -dist);
-    controls.target.copy(camera.position).addScaledVector(dir, dist);
-    if (fly.progress === 1) controls.minDistance = minDistance();
+    controls.target.copy(camera.position).addScaledVector(viewDirection(toDir), dist);
+
+    if (fly.progress === 1) {
+      controls.minDistance = minDistance();
+    }
   }
 
-  function followStep(pos: THREE.Vector3, dt: number): void {
-    const delta = pos.clone().sub(lastPos);
-    controls.target.add(delta);
-    camera.position.add(delta);
-    // Smooth wheel zoom: consume a fraction of the pending zoom each frame.
+  // Smooth wheel zoom: consume a fraction of the pending zoom each frame.
+  function wheelZoom(dt: number): void {
     const step = zoomLog * Math.min(1, dt * 10);
     zoomLog -= step;
+
     const offset = camera.position.clone().sub(controls.target);
     const dist = THREE.MathUtils.clamp(offset.length() * Math.exp(step), controls.minDistance, MAX_DIST);
     camera.position.copy(controls.target).addScaledVector(offset.normalize(), dist);
+  }
+
+  function followStep(pos: THREE.Vector3, dt: number): void {
+    const moved = pos.clone().sub(lastPos);
+    controls.target.add(moved);
+    camera.position.add(moved);
+    wheelZoom(dt);
   }
 
   return {
@@ -82,8 +103,11 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
     },
     update(dt) {
       const pos = focused.anchor.getWorldPosition(new THREE.Vector3());
-      if (fly.progress < 1) flyStep(pos, dt);
-      else followStep(pos, dt);
+      if (fly.progress < 1) {
+        flyStep(pos, dt);
+      } else {
+        followStep(pos, dt);
+      }
       lastPos.copy(pos);
     },
   };

@@ -14,32 +14,51 @@ export interface Eye {
 }
 
 const ORIGIN = new THREE.Vector3();
+const ndc = new THREE.Vector3();
+const pos = new THREE.Vector3();
+
+function inView(camera: THREE.Camera, point: THREE.Vector3, margin: number): boolean {
+  ndc.copy(point).project(camera);
+  return ndc.z < 1 && Math.abs(ndc.x) < margin && Math.abs(ndc.y) < margin;
+}
+
+// Luminances are relative to a sunlit Earth filling the view.
+
+function sunLuminance(camera: THREE.Camera): number {
+  if (!inView(camera, ORIGIN, 1.3)) {
+    return 0;
+  }
+  return 1000 / (camera.position.length() / AU) ** 2; // the Sun's flux falls off with distance
+}
+
+function bodiesLuminance(camera: THREE.Camera, bodies: SceneBody[], pxPerRad: number): number {
+  const screenPx = window.innerWidth * window.innerHeight;
+  let lum = 0;
+  for (const sceneBody of bodies) {
+    sceneBody.anchor.getWorldPosition(pos);
+    if (!sceneBody.anchor.parent?.visible || !inView(camera, pos, 1)) {
+      continue;
+    }
+
+    const diskPx = (radiusOf(sceneBody) / camera.position.distanceTo(pos)) * pxPerRad;
+    const coverage = Math.min(1, (Math.PI * diskPx ** 2) / screenPx);
+    const albedo = sceneBody.body.albedo ?? DEFAULT_ALBEDO;
+    lum += (coverage * albedo * litFraction(pos, camera.position)) / (pos.length() / AU) ** 2;
+  }
+  return lum;
+}
 
 export function createEye(): Eye {
-  const ndc = new THREE.Vector3(),
-    pos = new THREE.Vector3();
-  const inView = (camera: THREE.Camera, point: THREE.Vector3, margin: number): boolean => {
-    ndc.copy(point).project(camera);
-    return ndc.z < 1 && Math.abs(ndc.x) < margin && Math.abs(ndc.y) < margin;
-  };
-
   return {
     adapt: 1,
     limit: NAKED_EYE_LIMIT,
+
     update(dt, camera, bodies, pxPerRad) {
-      // Scene luminance, relative to a sunlit Earth filling the view.
-      const screenPx = window.innerWidth * window.innerHeight;
-      let lum = inView(camera, ORIGIN, 1.3) ? 1000 / (camera.position.length() / AU) ** 2 : 0; // Sun's flux falls off with distance
-      for (const sceneBody of bodies) {
-        sceneBody.anchor.getWorldPosition(pos);
-        if (!sceneBody.anchor.parent?.visible || !inView(camera, pos, 1)) continue;
-        const dist = camera.position.distanceTo(pos);
-        const coverage = Math.min(1, (Math.PI * ((radiusOf(sceneBody) / dist) * pxPerRad) ** 2) / screenPx);
-        const albedo = sceneBody.body.albedo ?? DEFAULT_ALBEDO;
-        lum += (coverage * albedo * litFraction(pos, camera.position)) / (pos.length() / AU) ** 2;
-      }
+      const lum = sunLuminance(camera) + bodiesLuminance(camera, bodies, pxPerRad);
       const target = 1 / (1 + 60 * Math.sqrt(lum));
-      this.adapt += (target - this.adapt) * Math.min(1, dt * (target < this.adapt ? 4 : 1)); // pupils close fast, open slowly
+
+      const rate = target < this.adapt ? 4 : 1; // pupils close fast, open slowly
+      this.adapt += (target - this.adapt) * Math.min(1, dt * rate);
       this.limit = NAKED_EYE_LIMIT + 2.5 * Math.log10(this.adapt);
     },
   };

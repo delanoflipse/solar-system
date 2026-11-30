@@ -8,7 +8,9 @@ export function createTextureLoader(renderer: THREE.WebGLRenderer): TextureLoade
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   return (file, color = true) => {
     const tex = loader.load(`textures/${file}`);
-    if (color) tex.colorSpace = THREE.SRGBColorSpace;
+    if (color) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
     tex.anisotropy = maxAniso;
     return tex;
   };

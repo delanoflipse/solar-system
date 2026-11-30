@@ -6,7 +6,9 @@ void main() {
   gl_FragDepth = uDepth;
   // angle (degrees) from the edge of the solar disk
   float deg = max(degrees(acos(clamp(dot(normalize(vRay), normalize(uSunView)), -1.0, 1.0))) - uAngR, 0.0);
-  if (deg > uMaxDeg) discard;
+  if (deg > uMaxDeg) {
+    discard;
+  }
   // Point-spread function terms (Spencer et al. 1995).
   float core = 2.61e6 * exp(-(deg / 0.02) * (deg / 0.02));
   float halo = 20.91 / pow(deg + 0.02, 3.0);

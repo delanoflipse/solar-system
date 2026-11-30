@@ -13,7 +13,9 @@ const out = [];
 for (const row of rows) {
   const cell = cells(row);
   const mag = Number(cell[col.mag]);
-  if (cell[col.id] === '0' || !(mag <= MAG_LIMIT)) continue; // skip the Sun
+  if (cell[col.id] === '0' || !(mag <= MAG_LIMIT)) {
+    continue;
+  } // skip the Sun
   const ci = cell[col.ci] === '' ? 0.6 : Number(cell[col.ci]); // missing colour index: assume Sun-like
   out.push(+Number(cell[col.ra]).toFixed(5), +Number(cell[col.dec]).toFixed(4), mag, ci);
 }

@@ -15,7 +15,10 @@ void main() {
   // Derivatives come from whichever copy of uv has no l = ±180° jump, so mip selection doesn't blur a seam line there.
   vec2 uv2 = vec2(fract(uv.x + 0.5), uv.y);
   vec2 dx = dFdx(uv), dy = dFdy(uv), dx2 = dFdx(uv2), dy2 = dFdy(uv2);
-  if (abs(dx2.x) + abs(dy2.x) < abs(dx.x) + abs(dy.x)) { dx = dx2; dy = dy2; }
+  if (abs(dx2.x) + abs(dy2.x) < abs(dx.x) + abs(dy.x)) {
+    dx = dx2;
+    dy = dy2;
+  }
   gl_FragColor = vec4(textureGrad(uMap, uv, dx, dy).rgb * uGain, 1.0);
   #include <colorspace_fragment>
 }

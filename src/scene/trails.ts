@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Body } from '../data/bodies';
 import { YEAR_MS, centuriesSinceJ2000 } from '../astro/constants';
 import { keplerPosition } from '../astro/kepler';
 import { galacticOffset } from '../astro/galaxy';
@@ -13,43 +14,66 @@ export interface Trails {
   update(simMs: number, years: number): void;
 }
 
+interface Trail {
+  body: Body;
+  line: THREE.Line;
+  minStepMs: number;
+}
+
 const TRAIL_POINTS = 2048; // fast inner planets hit this cap first and get a shorter trail
+const MIN_SAMPLES_PER_ORBIT = 64;
+
+const pos = new THREE.Vector3();
+const offset = new THREE.Vector3();
+
+function createTrail(scene: THREE.Scene, body: Body): Trail {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: body.color, transparent: true, opacity: 0.6, depthWrite: false }));
+  line.frustumCulled = false;
+  scene.add(line);
+
+  const periodMs = body.elements ? body.elements.semiMajorAxis ** 1.5 * YEAR_MS : Infinity;
+  return { body, line, minStepMs: periodMs / MIN_SAMPLES_PER_ORBIT };
+}
+
+/** Where the body is at `timeMs`, seen from where the Sun is at `nowMs`. */
+function galacticPosition(body: Body, timeMs: number, nowMs: number, out: THREE.Vector3): THREE.Vector3 {
+  if (body.elements) {
+    keplerPosition(body.elements, body.rates!, centuriesSinceJ2000(timeMs), out);
+  } else {
+    out.set(0, 0, 0);
+  } // the Sun
+  return out.add(galacticOffset(timeMs - nowMs, offset));
+}
+
+function fillTrail({ body, line, minStepMs }: Trail, simMs: number, lengthMs: number): void {
+  const step = Math.min(minStepMs, lengthMs / (TRAIL_POINTS - 1));
+  const samples = Math.min(TRAIL_POINTS - 1, Math.ceil(lengthMs / step));
+  const gridMs = Math.floor(simMs / step) * step; // samples on a fixed grid so the line doesn't shimmer
+
+  const attr = line.geometry.attributes.position as THREE.BufferAttribute;
+  for (let sample = 0; sample <= samples; sample++) {
+    const timeMs = sample === 0 ? simMs : gridMs - (sample - 1) * step;
+    galacticPosition(body, timeMs, simMs, pos);
+    attr.setXYZ(sample, pos.x, pos.y, pos.z);
+  }
+
+  attr.needsUpdate = true;
+  line.geometry.setDrawRange(0, samples + 1);
+}
 
 export function createTrails(scene: THREE.Scene, bodies: SceneBody[]): Trails {
-  const trails = bodies.map(({ body }) => {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3));
-    const line = new THREE.Line(
-      geo,
-      new THREE.LineBasicMaterial({ color: body.color, transparent: true, opacity: 0.6, depthWrite: false }),
-    );
-    line.frustumCulled = false;
-    scene.add(line);
-    const minStepMs = body.elements ? (body.elements.semiMajorAxis ** 1.5 * YEAR_MS) / 64 : Infinity; // ≥64 samples per orbit
-    return { body, line, minStepMs };
-  });
-  const pos = new THREE.Vector3(),
-    offset = new THREE.Vector3();
+  const trails = bodies.map(({ body }) => createTrail(scene, body));
 
   return {
     update(simMs, years) {
-      const lenMs = years * YEAR_MS;
-      for (const { body, line, minStepMs } of trails) {
-        line.visible = lenMs > 0;
-        if (!line.visible) continue;
-        const step = Math.min(minStepMs, lenMs / (TRAIL_POINTS - 1));
-        const samples = Math.min(TRAIL_POINTS - 1, Math.ceil(lenMs / step));
-        const gridMs = Math.floor(simMs / step) * step; // samples on a fixed grid so the line doesn't shimmer
-        const attr = line.geometry.attributes.position as THREE.BufferAttribute;
-        for (let sample = 0; sample <= samples; sample++) {
-          const timeMs = sample === 0 ? simMs : gridMs - (sample - 1) * step;
-          if (body.elements) keplerPosition(body.elements, body.rates!, centuriesSinceJ2000(timeMs), pos);
-          else pos.set(0, 0, 0); // the Sun
-          pos.add(galacticOffset(timeMs - simMs, offset));
-          attr.setXYZ(sample, pos.x, pos.y, pos.z);
+      const lengthMs = years * YEAR_MS;
+      for (const trail of trails) {
+        trail.line.visible = lengthMs > 0;
+        if (trail.line.visible) {
+          fillTrail(trail, simMs, lengthMs);
         }
-        attr.needsUpdate = true;
-        line.geometry.setDrawRange(0, samples + 1);
       }
     },
   };

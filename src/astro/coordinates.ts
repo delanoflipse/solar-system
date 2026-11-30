@@ -10,7 +10,7 @@ const cosObl = Math.cos(OBLIQUITY),
 export const EQUATORIAL_TO_SCENE = new THREE.Matrix3().set(1, 0, 0, 0, -sinObl, cosObl, 0, -cosObl, -sinObl);
 
 /** IAU equatorial J2000 → galactic (x towards the centre, y towards l = 90°, z to the north galactic pole). */
-// prettier-ignore
+// oxfmt-ignore
 const EQUATORIAL_TO_GALACTIC = new THREE.Matrix3().set(
   -0.0548755604, -0.8734370902, -0.4838350155,
   0.4941094279, -0.44482963, 0.7469822445,

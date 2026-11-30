@@ -10,7 +10,9 @@ export function orbitLine(j2000: Elements, rates: Elements, centuries: number, c
   const count = 4096; // dense enough that the chord sag stays well below a planet radius
   const pos = new Float32Array(count * 3);
   const point = new THREE.Vector3();
-  for (let index = 0; index < count; index++) ellipsePoint(elements, (index / count) * Math.PI * 2, point).toArray(pos, index * 3);
+  for (let index = 0; index < count; index++) {
+    ellipsePoint(elements, (index / count) * Math.PI * 2, point).toArray(pos, index * 3);
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   return new THREE.LineLoop(geo, lineMaterial(color, opacity));

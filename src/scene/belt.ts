@@ -65,7 +65,9 @@ export function createBelt(): Belt {
       mat.uniforms.uLimit.value = limit;
       mat.uniforms.uMap.value = map ? 1 : 0;
       const attr = geo.attributes.position as THREE.BufferAttribute | undefined;
-      if (!attr || !points.parent?.visible) return;
+      if (!attr || !points.parent?.visible) {
+        return;
+      }
       const centuries = centuriesSinceJ2000(simMs);
       orbits.forEach(({ elements, rates }, index) => {
         keplerPosition(elements, rates, centuries, pos);

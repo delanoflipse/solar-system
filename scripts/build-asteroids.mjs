@@ -14,18 +14,22 @@ const query = new URLSearchParams({
   'full-prec': 'true',
 });
 const res = await fetch(`https://ssd-api.jpl.nasa.gov/sbdb_query.api?${query}`);
-if (!res.ok) throw new Error(`SBDB query failed: ${res.status} ${await res.text()}`);
+if (!res.ok) {
+  throw new Error(`SBDB query failed: ${res.status} ${await res.text()}`);
+}
 const { data } = await res.json();
 
 const out = [];
 for (const row of data) {
   const [spkid, semiMajorAxis, eccentricity, inclination, ascendingNode, argPerihelion, meanAnomaly, degPerDay, epoch, absMag] =
     row.map(Number);
-  if (SHOWN_AS_BODIES.has(spkid - 20000000) || !(semiMajorAxis > 0 && eccentricity < 1)) continue;
+  if (SHOWN_AS_BODIES.has(spkid - 20000000) || !(semiMajorAxis > 0 && eccentricity < 1)) {
+    continue;
+  }
   const perihelion = ascendingNode + argPerihelion;
   const meanLongitude = perihelion + meanAnomaly - degPerDay * (epoch - 2451545.0); // wound back to J2000
   const round = (value, digits) => +value.toFixed(digits);
-  // prettier-ignore
+  // oxfmt-ignore
   out.push(
     round(semiMajorAxis, 6), round(eccentricity, 6), round(inclination, 4), round(((meanLongitude % 360) + 360) % 360, 4),
     round(perihelion % 360, 4), round(ascendingNode, 4), round(degPerDay * 36525, 3), absMag,

@@ -56,7 +56,9 @@ export function keplerPosition(j2000: Elements, rates: Elements, centuries: numb
     const step =
       (eccentricAnomaly - eccentricity * Math.sin(eccentricAnomaly) - meanAnomaly) / (1 - eccentricity * Math.cos(eccentricAnomaly));
     eccentricAnomaly -= step;
-    if (Math.abs(step) < 1e-12) break;
+    if (Math.abs(step) < 1e-12) {
+      break;
+    }
   }
   return ellipsePoint(elements, eccentricAnomaly, out);
 }

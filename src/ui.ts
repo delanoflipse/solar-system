@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import GUI from 'lil-gui';
+import GUI, { type Controller } from 'lil-gui';
 import { PLANETS, MOONS, ASTEROIDS } from './data/bodies';
 
 const SPEEDS: Record<string, number> = {
@@ -48,17 +48,19 @@ export interface UI {
 }
 
 // Dropdown grouped as Sun, each planet followed by its (indented) moons, then asteroids.
-const focusEntries: [display: string, name: string][] = [
-  ['Sun', 'Sun'],
-  ...PLANETS.flatMap((planet): [string, string][] => [
-    [planet.name, planet.name],
-    ...MOONS.filter((moon) => moon.parent === planet.name).map((moon): [string, string] => [`  ${moon.name}`, moon.name]),
+const focusEntries: { display: string; name: string }[] = [
+  { display: 'Sun', name: 'Sun' },
+  ...PLANETS.flatMap((planet) => [
+    { display: planet.name, name: planet.name },
+    ...MOONS.filter((moon) => moon.parent === planet.name).map((moon) => ({ display: `  ${moon.name}`, name: moon.name })),
   ]),
-  ...ASTEROIDS.map((asteroid): [string, string] => [`${asteroid.name} (asteroid)`, asteroid.name]),
+  ...ASTEROIDS.map((asteroid) => ({ display: `${asteroid.name} (asteroid)`, name: asteroid.name })),
 ];
+const nameOf = (display: string): string => focusEntries.find((entry) => entry.display === display)!.name;
+const displayOf = (name: string): string => focusEntries.find((entry) => entry.name === name)!.display;
 
-export function createUI(toggles: Toggles, actions: Actions): UI {
-  const params: Params = {
+function defaultParams(): Params {
+  return {
     focus: 'Sun',
     speed: SPEEDS['1 day / s'],
     realistic: false,
@@ -70,32 +72,58 @@ export function createUI(toggles: Toggles, actions: Actions): UI {
     labels: true,
     asteroids: true,
   };
-  const show = (objects: THREE.Object3D | THREE.Object3D[]) => (visible: boolean) => {
-    for (const object of [objects].flat()) object.visible = visible;
-  };
+}
 
+const show = (objects: THREE.Object3D | THREE.Object3D[]) => (visible: boolean) => {
+  for (const object of [objects].flat()) {
+    object.visible = visible;
+  }
+};
+
+// Space pauses, and resumes at the last non-zero speed.
+function pauseOnSpace(params: Params, speedCtrl: Controller): void {
+  let resumeSpeed = params.speed;
+  speedCtrl.onChange((speed: number) => {
+    if (speed) {
+      resumeSpeed = speed;
+    }
+  });
+
+  window.addEventListener('keydown', (event) => {
+    const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+    if (event.code !== 'Space' || typing) {
+      return;
+    }
+    event.preventDefault();
+    speedCtrl.setValue(params.speed ? 0 : resumeSpeed);
+  });
+}
+
+export function createUI(toggles: Toggles, actions: Actions): UI {
+  const params = defaultParams();
   const gui = new GUI({ title: 'Solar System' });
+
   const focusCtrl = gui
     .add(
       params,
       'focus',
-      focusEntries.map(([display]) => display),
+      focusEntries.map((entry) => entry.display),
     )
     .name('Find / focus')
-    .onChange((display: string) => actions.focus(focusEntries.find(([entry]) => entry === display)![1]));
+    .onChange((display: string) => actions.focus(nameOf(display)));
   const modeCtrl = gui.add({ toggle: () => setRealistic(!params.realistic) }, 'toggle');
+
   gui.add(params, 'stars').name('Stars').onChange(show(toggles.stars));
   gui.add(params, 'milkyWay').name('Milky Way').onChange(show(toggles.milkyWay));
   gui.add(params, 'milkyWayGain', 0.1, 3, 0.05).name('Milky Way brightness');
-  let resumeSpeed = params.speed; // last non-zero speed, restored when Space unpauses
-  const speedCtrl = gui
-    .add(params, 'speed', SPEEDS)
-    .name('Time speed')
-    .onChange((speed: number) => speed && (resumeSpeed = speed));
+
+  pauseOnSpace(params, gui.add(params, 'speed', SPEEDS).name('Time speed'));
   gui.add(params, 'trailYears', TRAILS).name('Galactic trail').onChange(actions.trailChanged);
+
   const orbitsCtrl = gui.add(params, 'orbits').name('Show orbits').onChange(show(toggles.orbits));
   const labelsCtrl = gui.add(params, 'labels').name('Show labels');
   gui.add(params, 'asteroids').name('Show asteroids').onChange(show(toggles.asteroids));
+
   gui.add(actions, 'jumpToToday').name('Jump to today');
   gui.add(actions, 'overview').name('Overview');
 
@@ -106,19 +134,14 @@ export function createUI(toggles: Toggles, actions: Actions): UI {
     labelsCtrl.setValue(!realistic);
     modeCtrl.name(realistic ? 'Switch to overview' : 'Switch to realistic view');
   }
+
   setRealistic(false);
   show(toggles.stars)(params.stars);
-
-  window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Space' || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-    event.preventDefault();
-    speedCtrl.setValue(params.speed ? 0 : resumeSpeed);
-  });
 
   return {
     params,
     showFocus(name) {
-      params.focus = focusEntries.find(([, entryName]) => entryName === name)![0];
+      params.focus = displayOf(name);
       focusCtrl.updateDisplay();
     },
   };

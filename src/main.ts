@@ -77,7 +77,9 @@ const ui = createUI(
     overview: () => focus('Sun', OVERVIEW_DIST),
     trailChanged: (years) => {
       // Pull back so the whole trail fits in view.
-      if (years && rig.focused === system.sun) focus('Sun', OVERVIEW_DIST * (1 + years));
+      if (years && rig.focused === system.sun) {
+        focus('Sun', OVERVIEW_DIST * (1 + years));
+      }
     },
   },
 );
@@ -92,32 +94,50 @@ function focus(name: string, dist?: number): void {
 // --- Frame loop -------------------------------------------------------------
 const timer = new THREE.Timer();
 
-function animate(time: number): void {
-  timer.update(time);
-  const dt = Math.min(timer.getDelta(), 0.1);
+function advance(dt: number): void {
   simMs += dt * params.speed * 1000;
-  const px = pixelsPerRadian(camera);
-
   system.update(simMs);
   trails.update(simMs, params.trailYears);
   rig.update(dt);
   controls.update();
+}
 
-  // Light as the eye perceives it. Overview keeps the sky dark-adapted; realistic lets the Sun's glare wash it out.
+// Light as the eye perceives it. Overview keeps the sky dark-adapted; realistic lets the Sun's glare wash it out.
+function perceive(dt: number, pxPerRad: number): void {
   sunGlare.update(camera);
-  eye.update(dt, camera, system.lit, px);
-  if (params.realistic) sky.update(Math.max(eye.adapt, SKY_GLARE_FLOOR) * params.milkyWayGain, eye.limit);
-  else sky.update(params.milkyWayGain, NAKED_EYE_LIMIT);
-  belt.update(simMs, eye.limit, !params.realistic);
-  points.update(camera, px, eye.limit);
+  eye.update(dt, camera, system.lit, pxPerRad);
 
-  system.updateLabels(camera, px, params.labels);
+  if (params.realistic) {
+    sky.update(Math.max(eye.adapt, SKY_GLARE_FLOOR) * params.milkyWayGain, eye.limit);
+  } else {
+    sky.update(params.milkyWayGain, NAKED_EYE_LIMIT);
+  }
+
+  belt.update(simMs, eye.limit, !params.realistic);
+  points.update(camera, pxPerRad, eye.limit);
+}
+
+function updateOverlays(pxPerRad: number): void {
+  system.updateLabels(camera, pxPerRad, params.labels);
   galCentre.visible = params.labels && params.milkyWay;
   dateEl.textContent = new Date(simMs).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+}
 
+function render(): void {
   sky.group.position.copy(camera.position);
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
+}
+
+function animate(time: number): void {
+  timer.update(time);
+  const dt = Math.min(timer.getDelta(), 0.1);
+  const pxPerRad = pixelsPerRadian(camera);
+
+  advance(dt);
+  perceive(dt, pxPerRad);
+  updateOverlays(pxPerRad);
+  render();
 }
 
 system.update(simMs);

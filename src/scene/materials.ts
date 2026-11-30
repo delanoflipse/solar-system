@@ -25,8 +25,12 @@ function earthMaterial(texture: TextureLoader): THREE.Material {
 }
 
 export function bodyMaterial(body: Body, texture: TextureLoader): THREE.Material {
-  if (body === SUN) return new THREE.MeshBasicMaterial({ map: texture(body.texture!) });
-  if (body.name === 'Earth') return earthMaterial(texture);
+  if (body === SUN) {
+    return new THREE.MeshBasicMaterial({ map: texture(body.texture!) });
+  }
+  if (body.name === 'Earth') {
+    return earthMaterial(texture);
+  }
   return new THREE.MeshStandardMaterial({
     map: body.texture ? texture(body.texture) : null,
     color: body.texture ? (body.tint ?? 0xffffff) : body.color,

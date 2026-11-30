@@ -29,7 +29,7 @@ export const SUN: Body = { name: 'Sun', radiusKm: 696000, texture: '2k_sun.jpg',
 
 // Planets: Keplerian elements at J2000 plus per-century rates.
 // Source: E.M. Standish, JPL "Approximate Positions of the Planets", Table 1 (valid 1800–2050).
-// prettier-ignore
+// oxfmt-ignore
 export const PLANETS: Body[] = [
   {
     name: 'Mercury', radiusKm: 2439.7, texture: '2k_mercury.jpg', tiltDeg: 0.03, rotationHours: 1407.6, color: '#b0a090', albedo: 0.142,
@@ -99,7 +99,7 @@ const moon = (
   color = '#bbbbbb',
 ): Moon => ({ parent, name, radiusKm, orbitKm, periodDays, inclDeg, albedo, texture, color, tiltDeg: 0, rotationHours: periodDays * 24 });
 
-// prettier-ignore
+// oxfmt-ignore
 export const MOONS: Moon[] = [
   moon('Earth', 'Moon', 1737.4, 384400, 27.321661, 5.145, 0.12, '2k_moon.jpg', '#cccccc'),
   moon('Mars', 'Phobos', 11.27, 9376, 0.31891, 1.08, 0.071),
@@ -170,7 +170,7 @@ const asteroid = (
   };
 };
 
-// prettier-ignore
+// oxfmt-ignore
 export const ASTEROIDS: Asteroid[] = [
   asteroid('Ceres', 939.4, 9.07417, 0, 2.765552595034094, 0.07969229514816586, 10.58802780183462, 80.24862682043221, 73.29421453021587, 274.4193463761342, 0.21430445064843, 0.09, '2k_ceres_fictional.jpg'),
   asteroid('Vesta', 522.77, 5.3421276, 0.08, 2.361365965127599, 0.09020374382834395, 7.143925545058711, 103.701293265032, 151.4686478221564, 81.19015607686903, 0.2716183613599909, 0.4228),
