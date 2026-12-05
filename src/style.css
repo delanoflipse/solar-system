@@ -72,3 +72,67 @@ canvas {
   flex-direction: column;
   gap: 8px;
 }
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10000; /* above the labels and panels */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: radial-gradient(circle at center, #10131c 0%, #000 70%);
+  transition: opacity 0.8s ease;
+}
+#loading.done {
+  opacity: 0;
+  pointer-events: none;
+}
+.loading-orrery {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 12px;
+  border: 1px solid #ffffff22;
+  border-radius: 50%;
+  animation: orbit 3s linear infinite;
+}
+.loading-sun {
+  position: absolute;
+  inset: 30px;
+  border-radius: 50%;
+  background: #fff4ea;
+  box-shadow: 0 0 18px 6px #ffcf8a88;
+}
+.loading-planet {
+  position: absolute;
+  top: -4px;
+  left: 32px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5fa8ff;
+}
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.loading-title {
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #eee;
+}
+.loading-track {
+  width: 180px;
+  height: 2px;
+  margin-top: 10px;
+  background: #ffffff1a;
+}
+#loading-bar {
+  width: 0;
+  height: 100%;
+  background: #fff4ea;
+  transition: width 0.3s ease;
+}

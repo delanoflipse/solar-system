@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadJson } from './loadJson';
 import { AU, centuriesSinceJ2000 } from '../astro/constants';
 import { keplerPosition, type Elements } from '../astro/kepler';
 import { NAKED_EYE_LIMIT } from '../astro/photometry';
@@ -40,8 +41,7 @@ export function createBelt(layer: THREE.Object3D): Belt {
   points.frustumCulled = false;
 
   // Rows are flat [a, e, I, L, peri, node, mean motion per century, H, ...] (scripts/build-asteroids.mjs).
-  fetch('asteroids.json')
-    .then((response) => response.json() as Promise<number[]>)
+  loadJson<number[]>('asteroids.json')
     .then((data) => {
       const count = data.length / 8;
       const absMags = new Float32Array(count);

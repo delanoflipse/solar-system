@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadJson } from './loadJson';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { DEG } from '../astro/constants';
 import { NAKED_EYE_LIMIT } from '../astro/photometry';
@@ -72,8 +73,7 @@ function createStars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
   );
   stars.frustumCulled = false;
 
-  fetch('stars.json')
-    .then((response) => response.json() as Promise<number[]>)
+  loadJson<number[]>('stars.json')
     .then((data) => {
       const count = data.length / 4;
       const pos = new Float32Array(count * 3),
