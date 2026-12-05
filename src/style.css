@@ -43,6 +43,15 @@ canvas {
     14px ui-monospace,
     monospace;
 }
+#scale {
+  position: absolute;
+  left: 12px;
+  top: 36px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-line;
+  opacity: 0.75;
+}
 #credit {
   position: absolute;
   left: 12px;

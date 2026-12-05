@@ -22,6 +22,7 @@ import { createCameraRig } from './cameraRig';
 import { createEye } from './eye';
 import { createUI, type Up } from './ui';
 import { EVENTS } from './events';
+import { createScaleHud } from './scaleHud';
 import './style.css';
 
 const OVERVIEW_DISTANCE = 1.2e7; // ~80 AU
@@ -72,6 +73,7 @@ const ui = createUI(
 );
 const { settings } = ui;
 const dateEl = document.getElementById('date')!;
+const scaleHud = createScaleHud(document.getElementById('scale')!, system.byName.get('Earth')!, system.sun);
 
 function focusOn(name: string, distance?: number, side?: THREE.Vector3): void {
   const craft = spacecraft.byName.get(name);
@@ -145,6 +147,7 @@ function updateOverlays(): void {
   spacecraft.updateLabels(settings.labels);
   galacticCentre.visible = settings.labels && settings.milkyWay;
   dateEl.textContent = clock.toUtcString();
+  scaleHud.describe(rig.focused, camera.position);
 }
 
 const timer = new THREE.Timer();
