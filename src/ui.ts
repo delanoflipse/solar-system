@@ -12,10 +12,14 @@ const SPEEDS: Record<string, number> = {
   '1 year / s': 31557600,
 };
 const TRAILS: Record<string, number> = { Off: 0, '1 year': 1, '3 years': 3, '10 years': 10 };
-const UPS: Record<string, Up> = { 'Planets level (ecliptic)': 'ecliptic', 'Milky Way level (galactic)': 'galactic' };
+const UPS: Record<string, Up> = {
+  'Planets level (ecliptic)': 'ecliptic',
+  'Milky Way level (galactic)': 'galactic',
+  'Nothing (rotate freely)': 'free',
+};
 
-/** Which plane the view keeps level. */
-export type Up = 'ecliptic' | 'galactic';
+/** Which plane the view keeps level; free keeps none, so the view can turn over the poles. */
+export type Up = 'ecliptic' | 'galactic' | 'free';
 
 export interface Settings {
   focus: string;

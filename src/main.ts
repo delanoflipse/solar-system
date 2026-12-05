@@ -19,7 +19,7 @@ import { makeLabel } from './scene/labels';
 import { SUNLIGHT_IRRADIANCE } from './scene/materials';
 import { createCameraRig } from './cameraRig';
 import { createEye } from './eye';
-import { createUI } from './ui';
+import { createUI, type Up } from './ui';
 import './style.css';
 
 const OVERVIEW_DISTANCE = 1.2e7; // ~80 AU
@@ -61,7 +61,7 @@ const ui = createUI(
     jumpToToday: () => clock.jumpToToday(),
     overview: () => focusOn('Sun', OVERVIEW_DISTANCE),
     trailChanged: pullBackToFitTrail,
-    upChanged: (up) => rig.levelTo(up === 'galactic' ? GALACTIC_NORTH : ECLIPTIC_NORTH),
+    upChanged: keepLevel,
   },
 );
 const { settings } = ui;
@@ -70,6 +70,14 @@ const dateEl = document.getElementById('date')!;
 function focusOn(name: string, distance?: number): void {
   rig.flyTo(system.byName.get(name)!, distance);
   ui.showFocus(name);
+}
+
+function keepLevel(up: Up): void {
+  if (up === 'free') {
+    rig.rotateFreely();
+  } else {
+    rig.levelTo(up === 'galactic' ? GALACTIC_NORTH : ECLIPTIC_NORTH);
+  }
 }
 
 function pullBackToFitTrail(years: number): void {

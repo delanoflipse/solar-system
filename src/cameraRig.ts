@@ -11,6 +11,8 @@ export interface CameraRig {
   follow(target: SceneBody): void;
   /** Tilt the view so `up` points up on screen, e.g. galactic north to see the Milky Way level. */
   levelTo(up: THREE.Vector3): void;
+  /** Drop the level: dragging turns the view about whatever is up on screen, so it rolls over the poles. */
+  rotateFreely(): void;
   update(dt: number): void;
 }
 
@@ -55,6 +57,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
   let focused: SceneBody;
   let pendingZoom = 0; // log-distance still to zoom
   const targetUp = camera.up.clone();
+  let freely = false;
   const flight: Flight = {
     progress: 1,
     startSide: new THREE.Vector3(),
@@ -117,8 +120,19 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
     cached._quatInverse.copy(cached._quat).invert();
   }
 
+  // OrbitControls stops at the poles of its up axis. Taking up afresh from the screen each frame keeps every drag
+  // away from them, so the view can turn over the top.
+  function freeStep(): void {
+    camera.up.copy(SCREEN_UP).applyQuaternion(camera.quaternion);
+    syncControlsWithUp();
+  }
+
   // Each frame swings camera.up part of the way to the target, so the view tilts smoothly.
   function levelStep(dt: number): void {
+    if (freely) {
+      freeStep();
+      return;
+    }
     if (camera.up.angleTo(targetUp) < 1e-6) {
       return;
     }
@@ -162,6 +176,11 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
 
     levelTo(up) {
       targetUp.copy(up).normalize();
+      freely = false;
+    },
+
+    rotateFreely() {
+      freely = true;
     },
 
     update(dt) {
