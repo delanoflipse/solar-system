@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import GUI, { type Controller } from 'lil-gui';
 import { PLANETS, MOONS, ASTEROIDS } from './data/bodies';
 import { SPACECRAFT } from './data/spacecraft';
@@ -119,8 +119,19 @@ export function parseUtc(typed: string): number | undefined {
   return Number.isNaN(utcMs) ? undefined : utcMs;
 }
 
-// Space pauses, and resumes at the last non-zero speed.
-function pauseOnSpace(settings: Settings, speedCtrl: Controller): void {
+// From fastest backwards to fastest forwards, for stepping with the arrow keys.
+const SPEED_LADDER = Object.values(SPEEDS).sort((slower, faster) => slower - faster);
+
+/** One step up (+1) or down (−1) the ladder from `speed`, stopping at either end. */
+function nextSpeed(speed: number, step: number): number {
+  const index = SPEED_LADDER.indexOf(speed);
+  return SPEED_LADDER[THREE.MathUtils.clamp(index + step, 0, SPEED_LADDER.length - 1)];
+}
+
+const ARROW_STEPS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+
+// Space pauses, and resumes at the last non-zero speed; the arrows step faster (→) or slower, into reverse (←).
+function controlTimeWithKeys(settings: Settings, speedCtrl: Controller): void {
   let resumeSpeed = settings.speed;
   speedCtrl.onChange((speed: number) => {
     if (speed) {
@@ -130,11 +141,16 @@ function pauseOnSpace(settings: Settings, speedCtrl: Controller): void {
 
   window.addEventListener('keydown', (event) => {
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
-    if (event.code !== 'Space' || typing) {
+    if (typing) {
       return;
     }
-    event.preventDefault();
-    speedCtrl.setValue(settings.speed ? 0 : resumeSpeed);
+    if (event.code === 'Space') {
+      event.preventDefault();
+      speedCtrl.setValue(settings.speed ? 0 : resumeSpeed);
+    } else if (event.code in ARROW_STEPS) {
+      event.preventDefault();
+      speedCtrl.setValue(nextSpeed(settings.speed, ARROW_STEPS[event.code]));
+    }
   });
 }
 
@@ -151,7 +167,7 @@ function addEventButtons(folder: GUI, names: string[], speedCtrl: Controller, ac
 /** When things are: speed, dates and events. */
 function addTimeControls(gui: GUI, settings: Settings, actions: Actions): void {
   const speedCtrl = gui.add(settings, 'speed', SPEEDS).name('Time speed');
-  pauseOnSpace(settings, speedCtrl);
+  controlTimeWithKeys(settings, speedCtrl);
 
   gui.add(actions, 'jumpToToday').name('Jump to today');
   const dateCtrl = gui.add(settings, 'date').name('Go to date (UTC)');
