@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUN, type Body } from '../data/bodies';
+import type { Body } from '../data/bodies';
 import type { TextureLoader } from './textures';
 import earthRoughness from '../shaders/earthRoughness.glsl?raw';
 import earthNightLights from '../shaders/earthNightLights.glsl?raw';
@@ -28,9 +28,6 @@ function earthMaterial(texture: TextureLoader): THREE.Material {
 }
 
 export function bodyMaterial(body: Body, texture: TextureLoader): THREE.Material {
-  if (body === SUN) {
-    return new THREE.MeshBasicMaterial({ map: texture(body.texture!) });
-  }
   if (body.name === 'Earth') {
     return earthMaterial(texture);
   }

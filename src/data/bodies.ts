@@ -89,7 +89,6 @@ const spin = (poleRaDeg: number, poleDecDeg: number, meridianDeg: number, degPer
 export const SUN: Body = {
   name: 'Sun',
   radiusKm: 696000,
-  texture: '2k_sun.jpg',
   rotation: spin(286.13, 63.87, 84.176, 14.1844),
   color: '#ffcc55',
 };

@@ -10,6 +10,7 @@ import { sunlightFraction } from '../astro/eclipse';
 import type { View } from '../view';
 import { SUNLIGHT_IRRADIANCE, bodyMaterial } from './materials';
 import { createAtmosphere, type AtmosphereShell } from './atmosphere';
+import { createSunSurface } from './sunSurface';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
 import { makeLabel } from './labels';
 import { orbitLine, redrawOrbit, pathLine, tracePath } from './orbitLines';
@@ -73,12 +74,12 @@ const isMoon = (sceneBody: SceneBody): sceneBody is SceneMoon => 'moon' in scene
 
 // --- Building bodies -----------------------------------------------------------
 
-type PlaceBody = (body: Body, parent: THREE.Object3D, lumpiness?: number) => SceneBody & BodyParts;
+type PlaceBody = (body: Body, parent: THREE.Object3D, lumpiness?: number, material?: THREE.Material) => SceneBody & BodyParts;
 
 function bodyBuilder(texture: TextureLoader, onLabelClick: (name: string) => void): PlaceBody {
-  return (body, parent, lumpiness = 0) => {
+  return (body, parent, lumpiness = 0, material = bodyMaterial(body, texture)) => {
     const radius = body.radiusKm * KM;
-    const mesh = new THREE.Mesh(lumpySphere(radius, lumpiness), bodyMaterial(body, texture));
+    const mesh = new THREE.Mesh(lumpySphere(radius, lumpiness), material);
     const tilt = new THREE.Object3D();
     if (body.rotation) {
       poleFrame(body.rotation.poleRaDeg, body.rotation.poleDecDeg, tilt.quaternion);
@@ -235,7 +236,8 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
   const place = bodyBuilder(texture, onLabelClick);
   const now = centuriesSinceJ2000(Date.now());
 
-  const sun = place(SUN, scene);
+  const sunSurface = createSunSurface();
+  const sun = place(SUN, scene, 0, sunSurface.material);
 
   const planets = PLANETS.map((planet) => place(planet, scene));
   const planetByName = new Map(planets.map((planet) => [planet.body.name, planet]));
@@ -292,6 +294,7 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
       followOrbits([...planets, ...asteroids], centuries);
       keepOrbitsUnderBodies(drawnOrbits, centuries);
       followMoons(moons, simMs);
+      sunSurface.moveTo(simMs);
       keepPathsUnderMoons(moons, simMs);
       spin([sun, ...planets, ...asteroids], simMs);
     },

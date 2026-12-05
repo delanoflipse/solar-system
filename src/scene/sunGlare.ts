@@ -9,6 +9,10 @@ export interface SunGlare {
 }
 
 const MAX_HALO_DEG = 25;
+const CORONA_EXTENT_IN_RADII = 4; // beyond ~3 solar radii from the centre the K-corona is too faint to matter
+// The corona's whole light is ~1e-6 of the photosphere's, so even a sliver of uncovered Sun outshines it: the eye
+// adapts to whatever is brightest. Its displayed strength is relative to the photosphere still showing.
+const CORONA_SHARE_OF_SUNLIGHT = 1e-6;
 
 /**
  * Glare strength at a distance from the Sun. At 1 AU: saturated to ~0.4° beyond the limb, ~16% at 1°, gone by ~5°.
@@ -33,7 +37,7 @@ function logarithmicDepth(distance: number, camera: THREE.PerspectiveCamera): nu
  * Sun glare from the human eye's point-spread function (Spencer, Shirley, Zimmerman & Greenberg 1995,
  * "Physically-Based Glare Effects for Digital Images", photopic weights), scaled by the Sun's flux at the camera.
  * Drawn as a full-screen pass (no billboard edges); it writes the depth of the Sun's near surface so
- * planets in front of the Sun still hide it.
+ * planets in front of the Sun still hide it. The same pass draws the corona, which only shows when the disk is covered.
  */
 export function createSunGlare(scene: THREE.Scene, sunRadius: number): SunGlare {
   const uniforms = {
@@ -43,6 +47,8 @@ export function createSunGlare(scene: THREE.Scene, sunRadius: number): SunGlare 
     uFlux: { value: 1 },
     uHaloDeg: { value: 6 },
     uDepth: { value: 0.5 },
+    uCoronaGain: { value: 0 },
+    uCoronaDeg: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -64,6 +70,8 @@ export function createSunGlare(scene: THREE.Scene, sunRadius: number): SunGlare 
       uniforms.uFlux.value = flux;
       uniforms.uHaloDeg.value = haloExtentDeg(flux);
       uniforms.uSunRadiusDeg.value = THREE.MathUtils.radToDeg(Math.asin(Math.min(1, sunRadius / distance)));
+      uniforms.uCoronaDeg.value = uniforms.uSunRadiusDeg.value * (CORONA_EXTENT_IN_RADII - 1);
+      uniforms.uCoronaGain.value = 1 / Math.max(sunVisible, CORONA_SHARE_OF_SUNLIGHT);
 
       camera.updateMatrixWorld();
       uniforms.uInverseProjection.value.copy(camera.projectionMatrixInverse);
