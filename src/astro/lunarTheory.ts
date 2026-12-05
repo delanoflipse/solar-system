@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DEG, KM, centuriesSinceJ2000 } from './constants';
 import type { Elements } from './kepler';
-import { facingParent } from './moonOrbit';
+import { meanDirection, meridianTowards } from './moonOrbit';
 
 // The Moon from a truncated lunar theory: longitude and latitude from Montenbruck & Pfleger's "MiniMoon"
 // (Astronomy on the Personal Computer, §3.2; a few arcminutes), distance from the largest terms of Meeus'
@@ -11,6 +11,7 @@ import { facingParent } from './moonOrbit';
 const ARCSEC = DEG / 3600;
 const MEAN_DISTANCE_KM = 385000.56;
 const MEAN_INCLINATION_DEG = 5.145;
+const EQUATOR_TO_ECLIPTIC_DEG = 1.543; // the Moon's spin axis to the ecliptic pole
 const PRECESSION_DEG_PER_CENTURY = 1.396971; // general precession in longitude: equinox of date → J2000
 
 const revolutions = (turns: number): number => 2 * Math.PI * (turns - Math.floor(turns));
@@ -87,7 +88,22 @@ export function meanLunarOrbit(simMs: number): Elements {
   };
 }
 
-/** How the Moon's surface is turned (scene axes): near side towards Earth, on average. */
+/**
+ * The Moon's spin axis, by Cassini's laws: 1.54° from the ecliptic pole, on the far side from the orbit's pole, so the
+ * three poles share a plane that turns with the regressing node.
+ */
+function lunarPole(nodeDeg: number): THREE.Vector3 {
+  const tilt = EQUATOR_TO_ECLIPTIC_DEG * DEG;
+  const node = nodeDeg * DEG;
+  return new THREE.Vector3(-Math.sin(tilt) * Math.sin(node), Math.cos(tilt), -Math.sin(tilt) * Math.cos(node));
+}
+
+/**
+ * How the Moon's surface is turned (scene axes). It spins steadily and keeps its near side towards Earth on average;
+ * Earth wobbles about that mean (libration): in longitude from the eccentric orbit, in latitude from the tilted axis.
+ */
 export function lunarFacing(simMs: number, out: THREE.Quaternion): THREE.Quaternion {
-  return facingParent(meanLunarOrbit(simMs), out);
+  const meanOrbit = meanLunarOrbit(simMs);
+  const { outwards } = meanDirection(meanOrbit);
+  return meridianTowards(outwards.negate(), lunarPole(meanOrbit.ascendingNode), out);
 }

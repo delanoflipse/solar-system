@@ -67,21 +67,30 @@ export function moonOffset(orbit: MoonOrbit, simMs: number, out: THREE.Vector3):
   return positionFromElements(elementsNow(orbit, simMs), out).applyQuaternion(referenceFrame(orbit));
 }
 
+/** The surface frame for a spin pole (local y) with the prime meridian (local x) turned as close to `towardsParent` as it goes. */
+export function meridianTowards(towardsParent: THREE.Vector3, pole: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const meridian = towardsParent.clone().projectOnPlane(pole).normalize();
+  const completing = meridian.clone().cross(pole);
+  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(meridian, pole, completing));
+}
+
+/** Direction from the planet to where the moon would be on a circular orbit, and that orbit's normal. */
+export function meanDirection(elements: Elements): { outwards: THREE.Vector3; orbitNormal: THREE.Vector3 } {
+  const circular = { ...elements, eccentricity: 0 };
+  const meanAnomaly = (elements.meanLongitude - elements.perihelion) * DEG;
+  const outwards = ellipsePoint(circular, meanAnomaly, new THREE.Vector3()).normalize();
+  const ahead = ellipsePoint(circular, meanAnomaly + Math.PI / 2, new THREE.Vector3());
+  return { outwards, orbitNormal: outwards.clone().cross(ahead).normalize() };
+}
+
 /**
  * A tidally locked moon turns at a steady rate, so its prime meridian (local x) points at the planet from where the
  * moon would be on a circular orbit; on the real, eccentric orbit the planet rocks around that point (libration).
  * The pole (local y) is the orbit's normal.
  */
-export function facingParent(elements: Elements, out: THREE.Quaternion): THREE.Quaternion {
-  const circular = { ...elements, eccentricity: 0 };
-  const meanAnomaly = (elements.meanLongitude - elements.perihelion) * DEG;
-  const meanPosition = ellipsePoint(circular, meanAnomaly, new THREE.Vector3());
-  const aheadPosition = ellipsePoint(circular, meanAnomaly + Math.PI / 2, new THREE.Vector3());
-
-  const towardsParent = meanPosition.clone().negate().normalize();
-  const pole = meanPosition.clone().cross(aheadPosition).normalize();
-  const completing = towardsParent.clone().cross(pole);
-  return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(towardsParent, pole, completing));
+function facingParent(elements: Elements, out: THREE.Quaternion): THREE.Quaternion {
+  const { outwards, orbitNormal } = meanDirection(elements);
+  return meridianTowards(outwards.negate(), orbitNormal, out);
 }
 
 /** How the moon's surface is turned (scene axes). */
