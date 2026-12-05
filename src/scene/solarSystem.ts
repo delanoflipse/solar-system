@@ -3,6 +3,7 @@ import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { SUN, PLANETS, MOONS, ASTEROIDS, type Body, type Moon } from '../data/bodies';
 import { KM, DEG, centuriesSinceJ2000 } from '../astro/constants';
 import { driftFromDrawnOrbit, keplerPosition } from '../astro/kepler';
+import { meridianAngle, poleFrame } from '../astro/rotation';
 import type { View } from '../view';
 import { bodyMaterial } from './materials';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
@@ -33,8 +34,8 @@ interface SceneMoon extends SceneBody {
 /** Scene-graph parts of a body; private to this file. */
 interface BodyParts {
   anchor: THREE.Object3D; // at the body's centre; moves along the orbit
-  tilt: THREE.Object3D; // axial tilt
-  mesh: THREE.Mesh; // spins
+  tilt: THREE.Object3D; // turns local y to the body's north pole
+  mesh: THREE.Mesh; // spins about the pole
 }
 
 export interface SolarSystem {
@@ -69,7 +70,9 @@ function bodyBuilder(texture: TextureLoader, onLabelClick: (name: string) => voi
     const radius = body.radiusKm * KM;
     const mesh = new THREE.Mesh(lumpySphere(radius, lumpiness), bodyMaterial(body, texture));
     const tilt = new THREE.Object3D();
-    tilt.rotation.z = body.tiltDeg * DEG;
+    if (body.rotation) {
+      poleFrame(body.rotation.poleRaDeg, body.rotation.poleDecDeg, tilt.quaternion);
+    }
     tilt.add(mesh);
 
     const label = makeLabel(body.name, `background:${body.color}`, () => onLabelClick(body.name));
@@ -95,7 +98,7 @@ function bodyBuilder(texture: TextureLoader, onLabelClick: (name: string) => voi
 function orbitPlane(moon: Moon, parent: SceneBody & BodyParts): THREE.Object3D {
   const plane = new THREE.Object3D();
   if (moon.parent !== 'Earth') {
-    plane.rotation.z = parent.body.tiltDeg * DEG;
+    plane.quaternion.copy(parent.tilt.quaternion);
   }
   plane.rotateX(moon.inclDeg * DEG);
   parent.anchor.add(plane);
@@ -132,16 +135,18 @@ function followOrbits(bodies: (SceneBody & BodyParts)[], centuries: number): voi
 }
 
 // shortcut: moons use circular orbits with phase 0 at J2000 (not real ephemerides); swap in JPL ephemerides for exact positions.
+// Tidally locked: each moon turns once per orbit, keeping one face to its planet.
 function circleParents(moons: (SceneMoon & BodyParts)[], hours: number): void {
-  for (const { moon, anchor } of moons) {
+  for (const { moon, anchor, mesh } of moons) {
     const angle = ((2 * Math.PI * hours) / 24 / moon.periodDays) % (2 * Math.PI);
     anchor.position.set(Math.cos(angle), 0, -Math.sin(angle)).multiplyScalar(moon.orbitKm * KM);
+    mesh.rotation.y = angle;
   }
 }
 
-function spin(bodies: (SceneBody & BodyParts)[], hours: number): void {
+function spin(bodies: (SceneBody & BodyParts)[], simMs: number): void {
   for (const { body, mesh } of bodies) {
-    mesh.rotation.y = ((2 * Math.PI * hours) / body.rotationHours) % (2 * Math.PI);
+    mesh.rotation.y = meridianAngle(body.rotation!, simMs);
   }
 }
 
@@ -213,7 +218,7 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
       followOrbits([...planets, ...asteroids], centuries);
       keepOrbitsUnderBodies(drawnOrbits, centuries);
       circleParents(moons, hours);
-      spin(all, hours);
+      spin([sun, ...planets, ...asteroids], simMs);
     },
 
     updateLabels(view, enabled) {
