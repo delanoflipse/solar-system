@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { SUN, PLANETS, MOONS, ASTEROIDS, SATURN_RING_KM, type Body, type Moon } from '../data/bodies';
 import { KM, DAY_MS, centuriesSinceJ2000 } from '../astro/constants';
-import { driftFromDrawnOrbit, keplerPosition } from '../astro/kepler';
+import { driftFromDrawnOrbit, elementsAt, keplerPosition, meanAnomalyDeg } from '../astro/kepler';
 import { meridianAngle, poleFrame } from '../astro/rotation';
 import { moonFacing, moonOffset } from '../astro/moonOrbit';
 import { lunarFacing, moonFromEarth } from '../astro/lunarTheory';
@@ -107,7 +107,8 @@ function bodyBuilder(texture: TextureLoader, onLabelClick: (name: string) => voi
 
 // --- Motion --------------------------------------------------------------------
 
-const MAX_ORBIT_DRIFT_IN_RADII = 0.1; // redraw an orbit once its body has drifted this far off the drawn line
+const MAX_ORBIT_DRIFT_IN_RADII = 0.01; // redraw an orbit once its body has drifted this far off the drawn line
+const MAX_TRAVEL_ALONG_ORBIT_DEG = 2; // or has left the densely drawn stretch around where it was
 
 /** An orbit line and the moment (Julian centuries after J2000) its ellipse was drawn for. */
 interface DrawnOrbit {
@@ -116,12 +117,22 @@ interface DrawnOrbit {
   drawnAt: number;
 }
 
-/** Orbital elements change slowly, so a body gradually leaves the ellipse drawn earlier; redraw it once that shows. */
+/** How far round its orbit (deg) a body has gone since its line was drawn. */
+function travelSinceDrawn({ body, drawnAt }: DrawnOrbit, centuries: number): number {
+  const travelled =
+    meanAnomalyDeg(elementsAt(body.elements!, body.rates!, centuries)) - meanAnomalyDeg(elementsAt(body.elements!, body.rates!, drawnAt));
+  return Math.abs(((((travelled + 180) % 360) + 360) % 360) - 180);
+}
+
+/**
+ * Lines are drawn densely around their body, and orbital elements change slowly, so redraw an orbit once its body
+ * leaves the dense stretch or drifts off the ellipse drawn earlier.
+ */
 function keepOrbitsUnderBodies(orbits: DrawnOrbit[], centuries: number): void {
   for (const orbit of orbits) {
     const { body } = orbit;
     const drift = driftFromDrawnOrbit(body.elements!, body.rates!, orbit.drawnAt, centuries);
-    if (drift > MAX_ORBIT_DRIFT_IN_RADII * body.radiusKm * KM) {
+    if (drift > MAX_ORBIT_DRIFT_IN_RADII * body.radiusKm * KM || travelSinceDrawn(orbit, centuries) > MAX_TRAVEL_ALONG_ORBIT_DEG) {
       redrawOrbit(orbit.line, body, centuries);
       orbit.drawnAt = centuries;
     }

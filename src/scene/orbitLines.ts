@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Body } from '../data/bodies';
 import { AU, KM } from '../astro/constants';
-import { elementsAt, ellipsePoint } from '../astro/kepler';
+import { eccentricAnomaly, elementsAt, ellipsePoint } from '../astro/kepler';
 import { preciseLine, setWorldPositions, type PreciseLine } from './floatingOrigin';
 
 const lineMaterial = (color: string, opacity: number): THREE.LineBasicMaterial =>
@@ -9,21 +9,30 @@ const lineMaterial = (color: string, opacity: number): THREE.LineBasicMaterial =
 
 // The orbit is drawn as straight segments, each sagging inside the true curve by ≈ a·(2π/n)²/8. Out at Pluto a fixed
 // count leaves the line visibly beside the planet, so each orbit gets enough segments to keep the sag under this
-// fraction of its body's radius.
+// fraction of its body's radius on average.
 const MAX_SAG_IN_RADII = 0.1;
+// Where the body is, vertices are packed this much closer than average, so the sag there is 1% of that: a body sliding
+// along sagging chords would otherwise wobble against its line, which shows as shaking on the fast inner planets.
+const NEAR_BODY_SPACING = 0.1;
 
 /** Segments needed so the chord sag (worst case ≈ a·(2π/n)²/8) stays under MAX_SAG_IN_RADII. */
 function segmentCount(semiMajorAxis: number, bodyRadius: number): number {
   return Math.ceil(Math.PI * Math.sqrt(semiMajorAxis / (2 * MAX_SAG_IN_RADII * bodyRadius)));
 }
 
+/** Eccentric anomaly for a fraction (−½…½) of the way round, measured from the body: dense near it, sparse opposite. */
+function anomalyAround(bodyAnomaly: number, fraction: number): number {
+  return bodyAnomaly + 2 * Math.PI * (NEAR_BODY_SPACING * fraction + (1 - NEAR_BODY_SPACING) * 4 * fraction ** 3);
+}
+
 function ellipsePositions(body: Body, centuries: number): Float64Array {
   const elements = elementsAt(body.elements!, body.rates!, centuries);
-  const count = segmentCount(elements.semiMajorAxis * AU, body.radiusKm * KM);
+  const count = segmentCount(body.elements!.semiMajorAxis * AU, body.radiusKm * KM); // fixed: the buffer keeps its size
+  const bodyAnomaly = eccentricAnomaly(elements);
   const positions = new Float64Array(count * 3);
   const point = new THREE.Vector3();
   for (let index = 0; index < count; index++) {
-    ellipsePoint(elements, (index / count) * Math.PI * 2, point).toArray(positions, index * 3);
+    ellipsePoint(elements, anomalyAround(bodyAnomaly, index / count - 0.5), point).toArray(positions, index * 3);
   }
   return positions;
 }
@@ -33,7 +42,7 @@ export function orbitLine(body: Body, centuries: number, opacity = 0.35): Precis
   return preciseLine(ellipsePositions(body, centuries), lineMaterial(body.color, opacity));
 }
 
-/** Redraw the orbit from the elements as they are now (slowly changing elements move the ellipse over time). */
+/** Redraw the orbit around where the body is now, from the elements as they are now (they change slowly). */
 export function redrawOrbit(orbit: PreciseLine, body: Body, centuries: number): void {
   setWorldPositions(orbit, ellipsePositions(body, centuries));
 }

@@ -59,10 +59,17 @@ function eccentricAnomalyFor(meanAnomaly: number, eccentricity: number): number 
   return eccentricAnomaly;
 }
 
+/** Mean anomaly (deg, −180…180): how far around the orbit from perihelion, at the average rate. */
+export const meanAnomalyDeg = (elements: Elements): number => ((((elements.meanLongitude - elements.perihelion) % 360) + 540) % 360) - 180;
+
+/** Where along the ellipse the body is, as the eccentric anomaly (radians) that ellipsePoint takes. */
+export function eccentricAnomaly(elements: Elements): number {
+  return eccentricAnomalyFor(meanAnomalyDeg(elements) * DEG, elements.eccentricity);
+}
+
 /** Heliocentric position of a body with these elements (its mean longitude says where along the orbit it is). */
 export function positionFromElements(elements: Elements, out: THREE.Vector3): THREE.Vector3 {
-  const meanAnomaly = (((((elements.meanLongitude - elements.perihelion) % 360) + 540) % 360) - 180) * DEG;
-  return ellipsePoint(elements, eccentricAnomalyFor(meanAnomaly, elements.eccentricity), out);
+  return ellipsePoint(elements, eccentricAnomaly(elements), out);
 }
 
 /** Heliocentric position `centuries` Julian centuries after J2000. */
