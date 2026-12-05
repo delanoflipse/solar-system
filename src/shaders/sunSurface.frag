@@ -10,7 +10,9 @@ varying vec3 vTowardsCamera;
 // Linear limb-darkening law I(μ) = 1 − u(1 − μ): the limb is darker, and redder, than the centre.
 const vec3 PHOTOSPHERE = vec3(1.0, 0.905, 0.827); // 5800 K blackbody, linear sRGB (#fff4ea)
 const vec3 LIMB_DARKENING = vec3(0.5, 0.6, 0.72); // u at ~650, 550 and 450 nm
-const float GRANULATION_CONTRAST = 0.13; // rms intensity contrast of granulation in visible light
+// Measured granulation contrast is ~13% rms, but on a screen with sharp lanes that reads as a cartoon mesh; half of
+// it, with soft lanes, looks like the mottling seen in white-light photographs.
+const float GRANULATION_CONTRAST = 0.065;
 // Until its disk is resolved the eye is adapted to the Sun's glare, not its disk, which then saturates to white: drawn
 // at display brightness it would look grey inside its own glare. sunGlare.frag fades its glare over the same range.
 const float UNRESOLVED_EXPOSURE = 30.0;
@@ -48,7 +50,7 @@ void main() {
   vec3 point = vSurface / uGranuleSize;
   vec2 distances = granules(point);
   // Hot gas wells up bright in each granule's centre and sinks, cooler and darker, in the lanes between.
-  float interior = smoothstep(0.0, 0.45, distances.y - distances.x) * (1.2 - 0.4 * distances.x);
+  float interior = smoothstep(0.0, 1.0, distances.y - distances.x) * (1.2 - 0.4 * distances.x);
   float resolved = 1.0 - smoothstep(0.3, 0.8, length(fwidth(point))); // fade out once granules shrink below a pixel
   float granulation = 1.0 + resolved * GRANULATION_CONTRAST * 2.0 * (interior - 0.6);
 
