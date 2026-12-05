@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { SUN, PLANETS, MOONS, ASTEROIDS, type Body, type Moon } from '../data/bodies';
-import { KM, DEG, centuriesSinceJ2000 } from '../astro/constants';
+import { KM, DAY_MS, centuriesSinceJ2000 } from '../astro/constants';
 import { driftFromDrawnOrbit, keplerPosition } from '../astro/kepler';
 import { meridianAngle, poleFrame } from '../astro/rotation';
+import { moonFacing, moonOffset } from '../astro/moonOrbit';
+import { lunarFacing, moonFromEarth } from '../astro/lunarTheory';
 import type { View } from '../view';
 import { bodyMaterial } from './materials';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
 import { makeLabel } from './labels';
-import { orbitLine, redrawOrbit, circleLine } from './orbitLines';
+import { orbitLine, redrawOrbit, pathLine, tracePath } from './orbitLines';
 import type { PreciseLine } from './floatingOrigin';
 import type { TextureLoader } from './textures';
 
@@ -29,6 +31,7 @@ export interface SceneBody {
 interface SceneMoon extends SceneBody {
   moon: Moon;
   orbit: THREE.LineLoop;
+  orbitTracedAt: number; // simulated ms the path was traced around
 }
 
 /** Scene-graph parts of a body; private to this file. */
@@ -94,17 +97,6 @@ function bodyBuilder(texture: TextureLoader, onLabelClick: (name: string) => voi
   };
 }
 
-// Moons orbit in their parent's equatorial plane (Earth's Moon: the ecliptic).
-function orbitPlane(moon: Moon, parent: SceneBody & BodyParts): THREE.Object3D {
-  const plane = new THREE.Object3D();
-  if (moon.parent !== 'Earth') {
-    plane.quaternion.copy(parent.tilt.quaternion);
-  }
-  plane.rotateX(moon.inclDeg * DEG);
-  parent.anchor.add(plane);
-  return plane;
-}
-
 // --- Motion --------------------------------------------------------------------
 
 const MAX_ORBIT_DRIFT_IN_RADII = 0.1; // redraw an orbit once its body has drifted this far off the drawn line
@@ -135,12 +127,30 @@ function followOrbits(bodies: (SceneBody & BodyParts)[], centuries: number): voi
 }
 
 // shortcut: moons use circular orbits with phase 0 at J2000 (not real ephemerides); swap in JPL ephemerides for exact positions.
-// Tidally locked: each moon turns once per orbit, keeping one face to its planet.
-function circleParents(moons: (SceneMoon & BodyParts)[], hours: number): void {
-  for (const { moon, anchor, mesh } of moons) {
-    const angle = ((2 * Math.PI * hours) / 24 / moon.periodDays) % (2 * Math.PI);
-    anchor.position.set(Math.cos(angle), 0, -Math.sin(angle)).multiplyScalar(moon.orbitKm * KM);
-    mesh.rotation.y = angle;
+/** Where a moon is relative to its planet's centre. */
+function offsetFromParent(moon: Moon, simMs: number, out: THREE.Vector3): THREE.Vector3 {
+  return moon.orbit ? moonOffset(moon.orbit, simMs, out) : moonFromEarth(simMs, out);
+}
+
+function followMoons(moons: (SceneMoon & BodyParts)[], simMs: number): void {
+  for (const { moon, anchor, tilt } of moons) {
+    offsetFromParent(moon, simMs, anchor.position);
+    if (moon.orbit) {
+      moonFacing(moon.orbit, simMs, tilt.quaternion);
+    } else {
+      lunarFacing(simMs, tilt.quaternion);
+    }
+  }
+}
+
+/** Retrace a moon's path once it has used up half of the stretch drawn ahead of it. */
+function keepPathsUnderMoons(moons: SceneMoon[], simMs: number): void {
+  for (const sceneMoon of moons) {
+    const periodMs = sceneMoon.moon.periodDays * DAY_MS;
+    if (Math.abs(simMs - sceneMoon.orbitTracedAt) > periodMs / 4) {
+      tracePath(sceneMoon.orbit, (atMs, out) => offsetFromParent(sceneMoon.moon, atMs, out), simMs, periodMs);
+      sceneMoon.orbitTracedAt = simMs;
+    }
   }
 }
 
@@ -177,10 +187,9 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
 
   const moons = MOONS.map((moon) => {
     const parent = planetByName.get(moon.parent)!;
-    const plane = orbitPlane(moon, parent);
-    const orbit = circleLine(moon.orbitKm * KM, parent.body.color);
-    plane.add(orbit);
-    return { ...place(moon, plane), moon, orbit };
+    const orbit = pathLine(parent.body.color);
+    parent.anchor.add(orbit);
+    return { ...place(moon, parent.anchor), moon, orbit, orbitTracedAt: -Infinity };
   });
 
   const asteroidLayer = new THREE.Group();
@@ -214,10 +223,10 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
 
     moveTo(simMs) {
       const centuries = centuriesSinceJ2000(simMs);
-      const hours = centuries * 36525 * 24;
       followOrbits([...planets, ...asteroids], centuries);
       keepOrbitsUnderBodies(drawnOrbits, centuries);
-      circleParents(moons, hours);
+      followMoons(moons, simMs);
+      keepPathsUnderMoons(moons, simMs);
       spin([sun, ...planets, ...asteroids], simMs);
     },
 

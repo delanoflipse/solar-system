@@ -60,7 +60,7 @@ function eccentricAnomalyFor(meanAnomaly: number, eccentricity: number): number 
 }
 
 /** Heliocentric position of a body with these elements (its mean longitude says where along the orbit it is). */
-function positionFromElements(elements: Elements, out: THREE.Vector3): THREE.Vector3 {
+export function positionFromElements(elements: Elements, out: THREE.Vector3): THREE.Vector3 {
   const meanAnomaly = (((((elements.meanLongitude - elements.perihelion) % 360) + 540) % 360) - 180) * DEG;
   return ellipsePoint(elements, eccentricAnomalyFor(meanAnomaly, elements.eccentricity), out);
 }

@@ -38,8 +38,31 @@ export function redrawOrbit(orbit: PreciseLine, body: Body, centuries: number): 
   setWorldPositions(orbit, ellipsePositions(body, centuries));
 }
 
-/** Circular orbit of the given radius in the local XZ plane. */
-export function circleLine(radius: number, color: string): THREE.LineLoop {
-  const pts = new THREE.EllipseCurve(0, 0, radius, radius).getSpacedPoints(1024).map((point) => new THREE.Vector3(point.x, 0, -point.y));
-  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMaterial(color, 0.3));
+const PATH_POINTS = 1024; // sag stays under ~20 km even for Iapetus' 3.6 million km orbit
+
+/** An empty line for a moon's path around its planet, in the planet's frame; fill it with `tracePath`. */
+export function pathLine(color: string): THREE.LineLoop {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PATH_POINTS * 3), 3));
+  return new THREE.LineLoop(geometry, lineMaterial(color, 0.3));
+}
+
+/**
+ * Trace one orbit's worth of a moon's path, half before and half after `centreMs`. The line is the path the moon
+ * really takes, perturbations and all, so the moon stays on it for half an orbit either side.
+ */
+export function tracePath(
+  line: THREE.LineLoop,
+  positionAt: (simMs: number, out: THREE.Vector3) => THREE.Vector3,
+  centreMs: number,
+  periodMs: number,
+): void {
+  const attribute = line.geometry.attributes.position as THREE.BufferAttribute;
+  const point = new THREE.Vector3();
+  for (let index = 0; index < PATH_POINTS; index++) {
+    positionAt(centreMs + (index / PATH_POINTS - 0.5) * periodMs, point);
+    attribute.setXYZ(index, point.x, point.y, point.z);
+  }
+  attribute.needsUpdate = true;
+  line.geometry.computeBoundingSphere();
 }

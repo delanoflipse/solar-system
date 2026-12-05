@@ -1,5 +1,6 @@
 import type { Elements } from '../astro/kepler';
 import { ECLIPTIC_POLE, type Rotation } from '../astro/rotation';
+import { siderealPeriodDays, type Libration, type MoonOrbit } from '../astro/moonOrbit';
 
 export interface Body {
   name: string;
@@ -94,49 +95,89 @@ export const PLANETS: Body[] = [
   },
 ];
 
-// Moons: circular orbits in the parent's equatorial plane (Earth's Moon: the ecliptic), tidally locked.
+// Moons. Earth's Moon follows a lunar theory (astro/lunarTheory.ts); the others follow mean orbits fitted to JPL
+// Horizons by scripts/fit-moons.mjs (re-run it to refresh the rows). Every moon is tidally locked.
 export interface Moon extends Body {
   parent: string;
   orbitKm: number;
-  periodDays: number;
-  inclDeg: number;
+  periodDays: number; // sidereal
+  orbit?: MoonOrbit; // omitted for Earth's Moon
 }
+
+const LUNAR_ORBIT_KM = 384400;
+const LUNAR_PERIOD_DAYS = 27.321661;
+
+const orbit = (
+  pole: [number, number],
+  semiMajorAxisKm: number,
+  eccentricity: number,
+  inclination: number,
+  node: number,
+  argPeriapsis: number,
+  meanAnomaly: number,
+  meanAnomalyDegPerDay: number,
+  apsisDegPerYear: number,
+  nodeDegPerYear: number,
+  libration?: Libration,
+): MoonOrbit => ({
+  pole,
+  semiMajorAxisKm,
+  eccentricity,
+  inclination,
+  node,
+  argPeriapsis,
+  meanAnomaly,
+  meanAnomalyDegPerDay,
+  apsisDegPerYear,
+  nodeDegPerYear,
+  libration,
+});
 
 const moon = (
   parent: string,
   name: string,
   radiusKm: number,
-  orbitKm: number,
-  periodDays: number,
-  inclDeg = 0,
-  albedo = DEFAULT_ALBEDO,
+  albedo: number,
+  moonOrbit: MoonOrbit | undefined,
   texture: string | undefined = `${name.toLowerCase()}.jpg`,
   color = '#bbbbbb',
-): Moon => ({ parent, name, radiusKm, orbitKm, periodDays, inclDeg, albedo, texture, color });
+): Moon => ({
+  parent,
+  name,
+  radiusKm,
+  albedo,
+  texture,
+  color,
+  orbit: moonOrbit,
+  orbitKm: moonOrbit?.semiMajorAxisKm ?? LUNAR_ORBIT_KM,
+  periodDays: moonOrbit ? siderealPeriodDays(moonOrbit) : LUNAR_PERIOD_DAYS,
+});
 
+// Worst error against Horizons over 2000–2050 in the comments.
 // oxfmt-ignore
 export const MOONS: Moon[] = [
-  moon('Earth', 'Moon', 1737.4, 384400, 27.321661, 5.145, 0.12, '2k_moon.jpg', '#cccccc'),
-  moon('Mars', 'Phobos', 11.27, 9376, 0.31891, 1.08, 0.071),
-  moon('Mars', 'Deimos', 6.2, 23463, 1.26244, 1.79, 0.068),
-  moon('Jupiter', 'Io', 1821.6, 421700, 1.769138, 0.05, 0.63, 'io.jpg', '#e8d36a'),
-  moon('Jupiter', 'Europa', 1560.8, 671034, 3.551181, 0.47, 0.67),
-  moon('Jupiter', 'Ganymede', 2634.1, 1070412, 7.154553, 0.2, 0.43),
-  moon('Jupiter', 'Callisto', 2410.3, 1882709, 16.689017, 0.28, 0.22),
-  moon('Saturn', 'Mimas', 198.2, 185539, 0.942422, 1.57, 0.96),
-  moon('Saturn', 'Enceladus', 252.1, 237948, 1.370218, 0.01, 1.375),
-  moon('Saturn', 'Tethys', 531.1, 294619, 1.887802, 1.12, 1.229),
-  moon('Saturn', 'Dione', 561.4, 377396, 2.736915, 0.02, 0.998),
-  moon('Saturn', 'Rhea', 763.8, 527108, 4.518212, 0.35, 0.949),
-  moon('Saturn', 'Titan', 2574.7, 1221870, 15.945, 0.35, 0.22, undefined, '#d9a35b'),
-  moon('Saturn', 'Iapetus', 734.5, 3560820, 79.3215, 15.47, 0.25),
-  moon('Uranus', 'Miranda', 235.8, 129390, 1.413479, 4.23, 0.32),
-  moon('Uranus', 'Ariel', 578.9, 191020, 2.520379, 0.26, 0.53),
-  moon('Uranus', 'Umbriel', 584.7, 266300, 4.144177, 0.13, 0.26),
-  moon('Uranus', 'Titania', 788.4, 435910, 8.705872, 0.34, 0.35),
-  moon('Uranus', 'Oberon', 761.4, 583520, 13.463239, 0.06, 0.31),
-  moon('Neptune', 'Triton', 1353.4, 354759, 5.876854, 156.9, 0.76), // retrograde
-  moon('Pluto', 'Charon', 606, 19591, 6.387221, 0, 0.38),
+  moon('Earth', 'Moon', 1737.4, 0.12, undefined, '2k_moon.jpg', '#cccccc'),
+  moon('Mars', 'Phobos', 11.27, 0.071, orbit([317.7, 52.9], 9375, 0.015, 1.1, 169.2, 216.3, 189.4366, 1129.31233917, -327.27273, 156.52174)), // 2.7°
+  moon('Mars', 'Deimos', 6.2, 0.068, orbit([316.6, 53.5], 23457, 0, 1.8, 54.3, 0, 205.4252, 285.17939614, 0, -6.40569)), // 0.4°
+  moon('Jupiter', 'Io', 1821.6, 0.63, orbit([268.1, 64.5], 421800, 0.004, 0, 0, 49.1, 330.8082, 204.228362875, -270.06752, 0), 'io.jpg', '#e8d36a'), // 0.1°
+  moon('Jupiter', 'Europa', 1560.8, 0.67, orbit([268.1, 64.5], 671100, 0.009, 0.5, 184, 45, 345.4631, 102.114408103, -258.24964, -11.91974)), // 0.2°
+  moon('Jupiter', 'Ganymede', 2634.1, 0.43, orbit([268.2, 64.6], 1070400, 0.001, 0.2, 58.5, 198.3, 324.8499, 50.310329173, 5.27079, -2.61225)), // 0.2°
+  moon('Jupiter', 'Callisto', 2410.3, 0.22, orbit([268.7, 64.8], 1882700, 0.007, 0.3, 309.1, 43.8, 87.4866, 21.5692338, 1.29533, -0.62363)), // 0.1°
+  moon('Saturn', 'Mimas', 198.2, 0.96, orbit([40.6, 83.5], 186000, 0.02, 1.6, 66.2, 160.4, 293.7174, 380.994875168, 730.22312, -365.11156, { amplitudeDeg: 43.65, periodYears: 70.56, phaseDeg: 140.4813 })), // 4.3°
+  moon('Saturn', 'Enceladus', 252.1, 1.375, orbit([40.6, 83.5], 238400, 0.005, 0, 0, 119.5, 62.7784, 262.393889286, 123.45679, 0)), // 0.9°
+  moon('Saturn', 'Tethys', 531.1, 1.229, orbit([40.6, 83.5], 295000, 0.001, 1.1, 273, 335.3, 300.0998, 191.030764675, 72000, -72.26014, { amplitudeDeg: 2.1, periodYears: 70.56, phaseDeg: 320.4359 })), // 0.3°
+  moon('Saturn', 'Dione', 561.4, 0.998, orbit([40.6, 83.5], 377700, 0.002, 0, 0, 116, 60.9005, 131.450674657, 30.77449, 0)), // 0.4°
+  moon('Saturn', 'Rhea', 763.8, 0.949, orbit([40.6, 83.5], 527200, 0.001, 0.3, 133.7, 44.3, 234.168, 79.691536025, -10.60727, 10.06289)), // 0.6°
+  moon('Saturn', 'Titan', 2574.7, 0.22, orbit([36.4, 84], 1221900, 0.029, 0.3, 78.6, 78.3, 214.9258, 22.57269308, 1.03842, 0.52374), undefined, '#d9a35b'), // 3°
+  moon('Saturn', 'Iapetus', 734.5, 0.25, orbit([288.7, 78.9], 3561700, 0.028, 7.6, 86.5, 254.5, 219.3879, 4.537666139, 0.21649, -0.115)), // 1.6°
+  moon('Uranus', 'Miranda', 235.8, 0.32, orbit([77.311, 15.175], 129846, 0.001, 4.4, 100.9, 154.8, 73.244, 254.63578368, 40.27296, -20.2395)), // 1.7°
+  moon('Uranus', 'Ariel', 578.9, 0.53, orbit([77.311, 15.175], 190929, 0.001, 0, 0, 9.6, 193.5197, 142.801545844, 12.45632, 0)), // 0.3°
+  moon('Uranus', 'Umbriel', 584.7, 0.26, orbit([77.311, 15.175], 265986, 0.004, 0.1, 174.8, 183.4, 253.0536, 86.861088172, 5.61395, -2.7704)), // 0.2°
+  moon('Uranus', 'Titania', 788.4, 0.35, orbit([77.311, 15.175], 436298, 0.002, 0.1, 29.5, 184, 68.0636, 41.349116234, 0.62077, 0.21889)), // 0.3°
+  moon('Uranus', 'Oberon', 761.4, 0.31, orbit([77.311, 15.175], 583511, 0.002, 0.1, 76.8, 132.2, 143.5511, 26.738380949, 2.2698, -1.86724)), // 0.3°
+  // Triton circles Neptune backwards: its pole here is Neptune's south pole.
+  moon('Neptune', 'Triton', 1353.4, 0.76, orbit([119.36, -43.46], 354800, 0, 23.176, 182.1296, 0, 238.6003, 61.258694213, 0, -0.5237)), // 0.02°
+  moon('Pluto', 'Charon', 606, 0.38, orbit([132.993, -6.163], 19600, 0, 0, 0, 0, 304.1199, 56.362530653, 0, 0)), // 0.1°
 ];
 
 // Largest asteroids. Osculating elements from JPL SBDB at epoch JD 2461200.5 (2026-06-29).
