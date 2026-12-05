@@ -28,6 +28,9 @@ canvas {
 .label:hover {
   color: #fff;
 }
+.label.passive {
+  pointer-events: none; /* nothing to click: let drags through to the view */
+}
 .dot {
   display: inline-block;
   width: 8px;

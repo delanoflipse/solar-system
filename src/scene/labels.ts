@@ -7,6 +7,8 @@ export function makeLabel(text: string, dotStyle: string, onClick?: () => void):
   el.innerHTML = `<span class="dot" style="${dotStyle}"></span>${text}`;
   if (onClick) {
     el.addEventListener('click', onClick);
+  } else {
+    el.classList.add('passive');
   }
   const label = new CSS2DObject(el);
   label.center.set(0, 0.5);
