@@ -9,7 +9,7 @@ import * as THREE from 'three';
 
 /** A line whose vertices are world positions kept in double precision. */
 export interface PreciseLine {
-  line: THREE.LineLoop;
+  line: THREE.Line;
   worldPositions: Float64Array;
 }
 
@@ -25,10 +25,10 @@ export interface FloatingOrigin {
 // ~16,000 view distances away. Re-centring at 1000 leaves a wide margin.
 const MAX_DRIFT_IN_VIEW_DISTANCES = 1000;
 
-export function preciseLine(worldPositions: Float64Array, material: THREE.Material): PreciseLine {
+export function preciseLine(worldPositions: Float64Array, material: THREE.Material, closed = true): PreciseLine {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(worldPositions), 3));
-  return { line: new THREE.LineLoop(geo, material), worldPositions };
+  return { line: closed ? new THREE.LineLoop(geo, material) : new THREE.Line(geo, material), worldPositions };
 }
 
 function uploadRelativeTo(origin: THREE.Vector3, { line, worldPositions }: PreciseLine): void {

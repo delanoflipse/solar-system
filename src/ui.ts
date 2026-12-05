@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import GUI, { type Controller } from 'lil-gui';
 import { PLANETS, MOONS, ASTEROIDS } from './data/bodies';
+import { SPACECRAFT } from './data/spacecraft';
 
 const SPEEDS: Record<string, number> = {
   Paused: 0,
@@ -63,7 +64,7 @@ export interface UI {
   showFocus(name: string): void;
 }
 
-// Dropdown grouped as Sun, each planet followed by its (indented) moons, then asteroids.
+// Dropdown grouped as Sun, each planet followed by its (indented) moons, then asteroids and spacecraft.
 const focusEntries: { display: string; name: string }[] = [
   { display: 'Sun', name: 'Sun' },
   ...PLANETS.flatMap((planet) => [
@@ -71,6 +72,7 @@ const focusEntries: { display: string; name: string }[] = [
     ...MOONS.filter((moon) => moon.parent === planet.name).map((moon) => ({ display: `  ${moon.name}`, name: moon.name })),
   ]),
   ...ASTEROIDS.map((asteroid) => ({ display: `${asteroid.name} (asteroid)`, name: asteroid.name })),
+  ...SPACECRAFT.map((craft) => ({ display: `${craft.name} (spacecraft)`, name: craft.name })),
 ];
 const nameOf = (display: string): string => focusEntries.find((entry) => entry.display === display)!.name;
 const displayOf = (name: string): string => focusEntries.find((entry) => entry.name === name)!.display;

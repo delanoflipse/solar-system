@@ -14,6 +14,7 @@ import { createSunGlare } from './scene/sunGlare';
 import { createBelt } from './scene/belt';
 import { createTrails } from './scene/trails';
 import { createFloatingOrigin } from './scene/floatingOrigin';
+import { createSpacecraft } from './scene/spacecraft';
 import { createPointsOfLight } from './scene/pointsOfLight';
 import { makeLabel } from './scene/labels';
 import { SUNLIGHT_IRRADIANCE } from './scene/materials';
@@ -25,6 +26,7 @@ import './style.css';
 const OVERVIEW_DISTANCE = 1.2e7; // ~80 AU
 const SKY_GLARE_FLOOR = 0.2; // a faint hint of the Milky Way survives the Sun's glare
 const MAX_FRAME_SECONDS = 0.1; // after a stall, don't jump the simulation ahead
+const SPACECRAFT_VIEW_DISTANCE = 2000; // 2 million km: wide enough to see a planet swing past during a flyby
 
 // --- The world --------------------------------------------------------------
 
@@ -46,6 +48,7 @@ const sunGlare = createSunGlare(scene, SUN.radiusKm * KM);
 const pointsOfLight = createPointsOfLight(system.sunlit);
 const origin = createFloatingOrigin();
 origin.track(system.heliocentricOrbits);
+const spacecraft = createSpacecraft(scene, origin, system.byName, (name) => focusOn(name));
 
 const view = createView(camera);
 const eye = createEye();
@@ -55,7 +58,7 @@ const rig = createCameraRig(camera, controls, stage.inputElements);
 // --- Controls ---------------------------------------------------------------
 
 const ui = createUI(
-  { stars: sky.stars, milkyWay: sky.milkyWay, orbits: system.orbitLines, asteroids: system.asteroidLayer },
+  { stars: sky.stars, milkyWay: sky.milkyWay, orbits: [...system.orbitLines, spacecraft.paths], asteroids: system.asteroidLayer },
   {
     focus: focusOn,
     jumpToToday: () => clock.jumpToToday(),
@@ -69,7 +72,8 @@ const { settings } = ui;
 const dateEl = document.getElementById('date')!;
 
 function focusOn(name: string, distance?: number): void {
-  rig.flyTo(system.byName.get(name)!, distance);
+  const craft = spacecraft.byName.get(name);
+  rig.flyTo(craft ?? system.byName.get(name)!, distance ?? (craft ? SPACECRAFT_VIEW_DISTANCE : undefined));
   ui.showFocus(name);
 }
 
@@ -93,6 +97,7 @@ function moveEverything(dt: number): void {
   clock.advance(dt, settings.speed);
   system.moveTo(clock.nowMs);
   belt.moveTo(clock.nowMs);
+  spacecraft.moveTo(clock.nowMs);
 
   rig.update(dt);
   controls.update();
@@ -123,6 +128,7 @@ function updateLight(dt: number): void {
 
 function updateOverlays(): void {
   system.updateLabels(view, settings.labels);
+  spacecraft.updateLabels(settings.labels);
   galacticCentre.visible = settings.labels && settings.milkyWay;
   dateEl.textContent = clock.toUtcString();
 }
