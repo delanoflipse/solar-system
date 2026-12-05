@@ -8,6 +8,7 @@ import { makeLabel } from './labels';
 import { loadJson } from './loadJson';
 import { preciseLine, type FloatingOrigin, type PreciseLine } from './floatingOrigin';
 import type { SceneBody } from './solarSystem';
+import type { View } from '../view';
 
 /** Dense samples relative to a planet around closest approach (or launch), plus where that planet really was. */
 interface Flyby {
@@ -40,11 +41,15 @@ export interface Spacecraft {
   /** Toggled by "Show spacecraft": the craft and their paths. */
   layer: THREE.Group;
   moveTo(simMs: number): void;
-  /** Labels show while a craft is flying (between launch and the end of its trajectory). */
-  updateLabels(enabled: boolean): void;
+  /**
+   * Labels show while a craft is flying (between launch and the end of its trajectory), except where one would sit on
+   * its centre body's label, as JWST's does on Earth's from afar; the focused craft always keeps its label.
+   */
+  updateLabels(view: View, enabled: boolean, focused: SceneBody): void;
 }
 
 const PATH_OPACITY = 0.5;
+const LABEL_MIN_SEPARATION_PX = 25; // closer than this to its centre body, the label would cover that body's
 const DAYS_PER_CENTURY = 36525;
 
 /**
@@ -193,11 +198,13 @@ export function createSpacecraft(
       }
     },
 
-    updateLabels(enabled) {
-      for (const { craft, sceneBody } of sceneCraft) {
+    updateLabels(view, enabled, focused) {
+      for (const { craft, sceneBody, anchor, centreAnchor } of sceneCraft) {
         const trajectory = trajectories.get(craft.name);
         const flying = trajectory !== undefined && nowDays >= firstDay(trajectory.samples) && nowDays <= lastDay(trajectory.samples);
-        sceneBody.label.visible = enabled && layer.visible && flying; // CSS labels ignore their parents' visibility
+        const separationPx = view.pixelsFor(anchor.position.distanceTo(centreAnchor.position), view.distanceTo(anchor.position));
+        const clearOfCentre = sceneBody === focused || separationPx > LABEL_MIN_SEPARATION_PX;
+        sceneBody.label.visible = enabled && layer.visible && flying && clearOfCentre; // CSS labels ignore their parents' visibility
       }
     },
   };

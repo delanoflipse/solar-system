@@ -51,7 +51,7 @@ const SPACECRAFT = [
     ],
   },
   // Near L2, 1.5 million km beyond Earth: kept relative to Earth throughout.
-  { name: 'JWST', id: '-170', centre: '399', start: '2021-12-25 13:02', stop: '2031-11-15', flybys: [] },
+  { name: 'JWST', id: '-170', centre: '399', start: '2021-12-25 13:02', stop: '2031-11-15', step: '2d', flybys: [] },
   // Horizons has no Apollo command module, but it has the third stage: it flew with the crew from translunar injection
   // until they separated, then swung past the Moon into orbit around the Sun. Dense steps keep it on its curve near Earth.
   {

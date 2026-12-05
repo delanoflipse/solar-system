@@ -155,7 +155,7 @@ function updateLight(dt: number): void {
 
 function updateOverlays(): void {
   system.updateLabels(view, settings.labels);
-  spacecraft.updateLabels(settings.labels);
+  spacecraft.updateLabels(view, settings.labels, rig.focused);
   galacticCentre.visible = settings.labels && settings.milkyWay;
   dateEl.textContent = clock.toUtcString();
   scaleHud.describe(rig.focused, camera.position);
