@@ -23,9 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# Downloaded by scripts/fetch-textures.sh
-public/textures
-
 # Yarn
 .yarn/*
 !.yarn/releases

@@ -41,4 +41,4 @@ Vitest, with tests next to the code (`*.test.ts`). Keep them small and readable,
 ## Git
 
 - Commit messages look like `<type>(scope): description`, where type is `fix`, `feat`, `refactor`, `docs`, `test` or `chore`.
-- `public/textures` isn't committed; `scripts/fetch-textures.sh` downloads it.
+- `public/textures` is committed; `scripts/fetch-textures.sh` records where each file came from and re-downloads missing ones.

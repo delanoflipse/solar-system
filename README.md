@@ -2,10 +2,12 @@
 
 True-scale solar system in Three.js + TypeScript.
 
+## Installation
+
 ```sh
 corepack enable   # once; provides the pinned Yarn
+
 yarn install
-./scripts/fetch-textures.sh   # only needed if public/textures is empty
 yarn dev
 yarn test         # astronomy maths
 yarn format       # oxfmt
@@ -32,7 +34,7 @@ Code layout and conventions are in [AGENTS.md](AGENTS.md).
 
 ## Credits
 
-- Textures: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0; the Ceres map is their artistic version), moon maps from [NASA 3D Resources](https://science.nasa.gov/3d-resources/) (public domain), Earth specular/normal maps from the [three.js examples](https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets) (MIT).
+- Textures (in `public/textures`; `scripts/fetch-textures.sh` lists each source URL): [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0; the Ceres map is their artistic version), moon maps from [NASA 3D Resources](https://science.nasa.gov/3d-resources/) (public domain), Earth specular/normal maps from the [three.js examples](https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets) (MIT).
 - Planet orbits: E.M. Standish, JPL, "Keplerian Elements for Approximate Positions of the Major Planets".
 - Stars: [HYG Database](https://github.com/astronexus/HYG-Database) v4.0 by David Nash (CC BY-SA 4.0); `public/stars.json` is derived from it and shares that licence.
 - Glare model: Spencer, Shirley, Zimmerman & Greenberg (1995), "Physically-Based Glare Effects for Digital Images".
