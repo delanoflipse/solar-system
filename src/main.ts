@@ -23,6 +23,7 @@ import { createEye } from './eye';
 import { createUI, type Up } from './ui';
 import { EVENTS } from './events';
 import { createScaleHud } from './scaleHud';
+import { showLoadingProgress } from './loadingScreen';
 import './style.css';
 
 const OVERVIEW_DISTANCE = 1.2e7; // ~80 AU
@@ -31,6 +32,8 @@ const MAX_FRAME_SECONDS = 0.1; // after a stall, don't jump the simulation ahead
 const SPACECRAFT_VIEW_DISTANCE = 2000; // 2 million km: wide enough to see a planet swing past during a flyby
 
 // --- The world --------------------------------------------------------------
+
+showLoadingProgress(); // before anything starts loading
 
 const stage = createStage();
 const { scene, camera, controls } = stage;
@@ -60,7 +63,13 @@ const rig = createCameraRig(camera, controls, stage.inputElements);
 // --- Controls ---------------------------------------------------------------
 
 const ui = createUI(
-  { stars: sky.stars, milkyWay: sky.milkyWay, orbits: [...system.orbitLines, spacecraft.paths], asteroids: system.asteroidLayer },
+  {
+    stars: sky.stars,
+    milkyWay: sky.milkyWay,
+    orbits: [...system.orbitLines, spacecraft.paths],
+    asteroids: system.asteroidLayer,
+    spacecraft: spacecraft.layer,
+  },
   {
     focus: focusOn,
     jumpToToday: () => clock.jumpToToday(),

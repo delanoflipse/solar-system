@@ -39,6 +39,7 @@ export interface Settings {
   orbits: boolean;
   labels: boolean;
   asteroids: boolean;
+  spacecraft: boolean;
 }
 
 /** Objects whose visibility a checkbox controls. */
@@ -47,6 +48,7 @@ export interface Toggles {
   milkyWay: THREE.Object3D;
   orbits: THREE.Object3D[];
   asteroids: THREE.Object3D;
+  spacecraft: THREE.Object3D;
 }
 
 export interface Actions {
@@ -94,6 +96,7 @@ function defaultSettings(): Settings {
     orbits: true,
     labels: true,
     asteroids: true,
+    spacecraft: true,
   };
 }
 
@@ -189,6 +192,7 @@ export function createUI(toggles: Toggles, actions: Actions): UI {
   const orbitsCtrl = gui.add(settings, 'orbits').name('Show orbits').onChange(togglesVisibilityOf(toggles.orbits));
   const labelsCtrl = gui.add(settings, 'labels').name('Show labels');
   gui.add(settings, 'asteroids').name('Show asteroids').onChange(togglesVisibilityOf(toggles.asteroids));
+  gui.add(settings, 'spacecraft').name('Show spacecraft').onChange(togglesVisibilityOf(toggles.spacecraft));
   gui.add(actions, 'overview').name('Overview');
 
   // One click between a readable map (orbits, labels) and what the eye would really see.

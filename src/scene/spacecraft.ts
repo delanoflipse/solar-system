@@ -5,6 +5,7 @@ import { firstDay, interpolate, lastDay, type TrajectorySample } from '../astro/
 import { SPACECRAFT } from '../data/spacecraft';
 import type { Body } from '../data/bodies';
 import { makeLabel } from './labels';
+import { loadJson } from './loadJson';
 import { preciseLine, type FloatingOrigin, type PreciseLine } from './floatingOrigin';
 import type { SceneBody } from './solarSystem';
 
@@ -36,6 +37,8 @@ export interface Spacecraft {
   byName: Map<string, SceneBody>;
   /** Every spacecraft's path, shown and hidden with the orbits. */
   paths: THREE.Group;
+  /** Toggled by "Show spacecraft": the craft and their paths. */
+  layer: THREE.Group;
   moveTo(simMs: number): void;
   /** Labels show while a craft is flying (between launch and the end of its trajectory). */
   updateLabels(enabled: boolean): void;
@@ -54,8 +57,10 @@ export function createSpacecraft(
   bodies: Map<string, SceneBody>,
   onLabelClick: (name: string) => void,
 ): Spacecraft {
+  const layer = new THREE.Group();
   const paths = new THREE.Group();
-  scene.add(paths);
+  layer.add(paths);
+  scene.add(layer);
   const trajectories = new Map<string, Trajectory>();
   const scratch = new THREE.Vector3();
 
@@ -148,20 +153,19 @@ export function createSpacecraft(
     const centreAnchor = new THREE.Object3D();
     const label = makeLabel(craft.name, `background:${craft.color}`, () => onLabelClick(craft.name));
     anchor.add(label);
-    scene.add(anchor);
+    layer.add(anchor);
     const sceneBody: SceneBody = {
       body: craft,
       radius: craft.radiusKm * KM,
       label,
       position: (out) => anchor.getWorldPosition(out),
-      isShown: () => true,
+      isShown: () => layer.visible,
       attach: (object) => anchor.add(object),
     };
     return { craft, anchor, centreAnchor, sceneBody, path: undefined as Path | undefined };
   });
 
-  fetch('spacecraft.json')
-    .then((response) => response.json() as Promise<Record<string, Trajectory>>)
+  loadJson<Record<string, Trajectory>>('spacecraft.json')
     .then((data) => {
       for (const entry of sceneCraft) {
         trajectories.set(entry.craft.name, data[entry.craft.name]);
@@ -174,6 +178,7 @@ export function createSpacecraft(
   return {
     byName: new Map(sceneCraft.map(({ craft, sceneBody }) => [craft.name, sceneBody])),
     paths,
+    layer,
 
     moveTo(simMs) {
       nowDays = daysSinceJ2000(simMs);
@@ -192,7 +197,7 @@ export function createSpacecraft(
       for (const { craft, sceneBody } of sceneCraft) {
         const trajectory = trajectories.get(craft.name);
         const flying = trajectory !== undefined && nowDays >= firstDay(trajectory.samples) && nowDays <= lastDay(trajectory.samples);
-        sceneBody.label.visible = enabled && flying;
+        sceneBody.label.visible = enabled && layer.visible && flying; // CSS labels ignore their parents' visibility
       }
     },
   };
