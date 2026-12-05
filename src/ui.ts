@@ -10,6 +10,9 @@ const SPEEDS: Record<string, number> = {
   '1 week / s': 604800,
   '1 month / s': 2629800,
   '1 year / s': 31557600,
+  'Backwards: 1 day / s': -86400,
+  'Backwards: 1 month / s': -2629800,
+  'Backwards: 1 year / s': -31557600,
 };
 const TRAILS: Record<string, number> = { Off: 0, '1 year': 1, '3 years': 3, '10 years': 10 };
 const UPS: Record<string, Up> = {
@@ -23,7 +26,8 @@ export type Up = 'ecliptic' | 'galactic' | 'free';
 
 export interface Settings {
   focus: string;
-  speed: number; // simulated seconds per real second
+  date: string; // typed into "Go to date", e.g. "1979-03-05 12:00"
+  speed: number; // simulated seconds per real second, negative to run backwards
   realistic: boolean; // false = overview (orbits, labels, every asteroid as a dot)
   stars: boolean;
   milkyWay: boolean;
@@ -46,6 +50,8 @@ export interface Toggles {
 export interface Actions {
   focus(name: string): void;
   jumpToToday(): void;
+  /** Move the clock to a moment (UTC ms). */
+  goToDate(utcMs: number): void;
   overview(): void;
   trailChanged(years: number): void;
   upChanged(up: Up): void;
@@ -72,6 +78,7 @@ const displayOf = (name: string): string => focusEntries.find((entry) => entry.n
 function defaultSettings(): Settings {
   return {
     focus: 'Sun',
+    date: '',
     speed: SPEEDS['1 day / s'],
     realistic: false,
     stars: false, // the photo panorama already has its stars; the catalogue would double them
@@ -93,6 +100,16 @@ function setVisible(objects: THREE.Object3D | THREE.Object3D[], visible: boolean
 
 /** A checkbox handler that shows or hides `objects`. */
 const togglesVisibilityOf = (objects: THREE.Object3D | THREE.Object3D[]) => (visible: boolean) => setVisible(objects, visible);
+
+/** "1979-03-05" or "1979-03-05 12:00" (UTC) as ms since 1970; undefined if it isn't a date. */
+export function parseUtc(typed: string): number | undefined {
+  const trimmed = typed.trim();
+  if (!/^-?\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(trimmed)) {
+    return undefined;
+  }
+  const utcMs = Date.parse(`${trimmed.replace(' ', 'T')}${trimmed.includes(' ') ? '' : 'T00:00'}Z`);
+  return Number.isNaN(utcMs) ? undefined : utcMs;
+}
 
 // Space pauses, and resumes at the last non-zero speed.
 function pauseOnSpace(settings: Settings, speedCtrl: Controller): void {
@@ -137,6 +154,14 @@ export function createUI(toggles: Toggles, actions: Actions): UI {
   gui.add(settings, 'asteroids').name('Show asteroids').onChange(togglesVisibilityOf(toggles.asteroids));
 
   gui.add(actions, 'jumpToToday').name('Jump to today');
+  const dateCtrl = gui.add(settings, 'date').name('Go to date (UTC)');
+  dateCtrl.onFinishChange((typed: string) => {
+    const utcMs = parseUtc(typed);
+    if (utcMs !== undefined) {
+      actions.goToDate(utcMs);
+    }
+    dateCtrl.setValue('');
+  });
   gui.add(actions, 'overview').name('Overview');
 
   // One click between a readable map (orbits, labels) and what the eye would really see.

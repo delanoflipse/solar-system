@@ -4,6 +4,7 @@ export interface Clock {
   /** Move simulated time forward by `realSeconds` of real time at `speed` (simulated seconds per real second). */
   advance(realSeconds: number, speed: number): void;
   jumpToToday(): void;
+  jumpTo(utcMs: number): void;
   /** e.g. "2026-11-30 12:00:00 UTC" */
   toUtcString(): string;
 }
@@ -22,6 +23,10 @@ export function createClock(): Clock {
 
     jumpToToday() {
       nowMs = Date.now();
+    },
+
+    jumpTo(utcMs) {
+      nowMs = utcMs;
     },
 
     toUtcString() {

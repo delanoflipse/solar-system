@@ -59,6 +59,7 @@ const ui = createUI(
   {
     focus: focusOn,
     jumpToToday: () => clock.jumpToToday(),
+    goToDate: (utcMs) => clock.jumpTo(utcMs),
     overview: () => focusOn('Sun', OVERVIEW_DISTANCE),
     trailChanged: pullBackToFitTrail,
     upChanged: keepLevel,
