@@ -56,8 +56,8 @@ export interface Actions {
   jumpToToday(): void;
   /** Move the clock to a moment (UTC ms). */
   goToDate(utcMs: number): void;
-  /** Jump to a named event (see events.ts) and look at it. */
-  goToEvent(name: string): void;
+  /** Jump to a named event (see events.ts) and look at it; returns the speed to run at there. */
+  goToEvent(name: string): number;
   overview(): void;
   trailChanged(years: number): void;
   upChanged(up: Up): void;
@@ -138,12 +138,11 @@ function pauseOnSpace(settings: Settings, speedCtrl: Controller): void {
   });
 }
 
-/** Event buttons; each pauses time first, or the moment is gone before the camera arrives. */
+/** Event buttons; most pause time there, or the moment is gone before the camera arrives. */
 function addEventButtons(folder: GUI, names: string[], speedCtrl: Controller, actions: Actions): void {
   for (const name of names) {
     const goToEvent = (): void => {
-      speedCtrl.setValue(0);
-      actions.goToEvent(name);
+      speedCtrl.setValue(actions.goToEvent(name));
     };
     folder.add({ goToEvent }, 'goToEvent').name(name);
   }

@@ -52,6 +52,18 @@ const SPACECRAFT = [
   },
   // Near L2, 1.5 million km beyond Earth: kept relative to Earth throughout.
   { name: 'JWST', id: '-170', centre: '399', start: '2021-12-25 13:02', stop: '2031-11-15', flybys: [] },
+  // Horizons has no Apollo command module, but it has the third stage: it flew with the crew from translunar injection
+  // until they separated, then swung past the Moon into orbit around the Sun. Dense steps keep it on its curve near Earth.
+  {
+    name: 'Apollo 11 S-IVB',
+    id: '-399110',
+    centre: '399',
+    start: '1969-07-16 16:41',
+    stop: '1969-07-27 23:59',
+    step: '10m',
+    flybys: [],
+    departure: false,
+  },
 ];
 
 const CENTRE_NAMES = { 10: 'Sun', 399: 'Earth' };
@@ -113,12 +125,13 @@ async function flyby(craft, { body, id, at, departure = false }) {
 const trajectories = {};
 for (const craft of SPACECRAFT) {
   const flybys = [];
-  for (const pass of [{ body: 'Earth', id: '399', at: craft.start, departure: true }, ...craft.flybys]) {
+  const departure = craft.departure === false ? [] : [{ body: 'Earth', id: '399', at: craft.start, departure: true }];
+  for (const pass of [...departure, ...craft.flybys]) {
     flybys.push(await flyby(craft, pass));
   }
   trajectories[craft.name] = {
     centre: CENTRE_NAMES[craft.centre],
-    samples: await vectors(craft.id, craft.centre, craft.start, craft.stop, '10d'),
+    samples: await vectors(craft.id, craft.centre, craft.start, craft.stop, craft.step ?? '10d'),
     flybys,
   };
   console.log(craft.name, trajectories[craft.name].samples.length, 'samples,', flybys.length, 'flybys');

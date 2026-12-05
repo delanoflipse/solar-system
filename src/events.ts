@@ -7,8 +7,8 @@ export interface SkyEvent {
   focus: string;
   /** Look from the Sun's side, e.g. to see a shadow fall. */
   fromSun?: boolean;
-  /** Look straight down on this site (data/sites.ts). */
-  site?: string;
+  /** Simulated seconds per real second to run at once there; omitted = paused, to take the moment in. */
+  speed?: number;
 }
 
 const PARADE_SPAN_DEG = 30;
@@ -21,7 +21,8 @@ const upcoming =
     const atMs = find(nowMs + AFTER_MS);
     return atMs === undefined ? undefined : { atMs, focus, fromSun };
   };
-const historic = (atMs: number, focus: string, site?: string) => (): SkyEvent => ({ atMs, focus, site });
+const historic = (atMs: number, focus: string, speed?: number) => (): SkyEvent => ({ atMs, focus, speed });
+const HOUR_PER_SECOND = 3600; // the trip to the Moon in about a minute
 
 /** Recurring events: the next one after `nowMs`. */
 export const UPCOMING_EVENTS: Record<string, (nowMs: number) => SkyEvent | undefined> = {
@@ -33,7 +34,8 @@ export const UPCOMING_EVENTS: Record<string, (nowMs: number) => SkyEvent | undef
 
 // Launches are shown from the first moment Horizons tracks each craft, about an hour after lift-off.
 export const HISTORIC_EVENTS: Record<string, () => SkyEvent> = {
-  '1969: Apollo 11 lands on the Moon': historic(Date.UTC(1969, 6, 20, 20, 17), 'Moon', 'Tranquility Base (Apollo 11)'),
+  // Tracked from ~20 minutes after the burn that sent it to the Moon (launch was at 13:32).
+  '1969: Apollo 11 heads for the Moon': historic(Date.UTC(1969, 6, 16, 16, 45), 'Apollo 11 S-IVB', HOUR_PER_SECOND),
   '1977: Voyager 2 launches': historic(Date.UTC(1977, 7, 20, 15, 40), 'Voyager 2'),
   '1977: Voyager 1 launches': historic(Date.UTC(1977, 8, 5, 14, 5), 'Voyager 1'),
   '1979: Voyager 1 passes Jupiter': historic(Date.UTC(1979, 2, 5, 12, 5), 'Voyager 1'),

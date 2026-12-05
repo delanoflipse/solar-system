@@ -66,8 +66,6 @@ export interface SolarSystem {
   sunVisibleFrom(point: THREE.Vector3): number;
   /** Labels mark bodies too small to see; moon labels wait until their orbit is visibly wide. */
   updateLabels(view: View, enabled: boolean): void;
-  /** Unit vector from a site's body centre out through the site (see data/sites.ts), as it is turned now. */
-  siteDirection(siteName: string, out: THREE.Vector3): THREE.Vector3;
 }
 
 const LABEL_MAX_DISK_PX = 6; // the body itself is visible from this size, so it needs no label
@@ -378,11 +376,6 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
       for (const placed of sites) {
         placed.label.visible = enabled && needsSiteLabel(placed, view);
       }
-    },
-
-    siteDirection(siteName, out) {
-      const { host, outwards } = sites.find((placed) => placed.site.name === siteName)!;
-      return out.copy(outwards).applyQuaternion(host.mesh.getWorldQuaternion(new THREE.Quaternion()));
     },
   };
 }

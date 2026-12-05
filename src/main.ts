@@ -21,7 +21,7 @@ import { SUNLIGHT_IRRADIANCE } from './scene/materials';
 import { createCameraRig } from './cameraRig';
 import { createEye } from './eye';
 import { createUI, type Up } from './ui';
-import { EVENTS, type SkyEvent } from './events';
+import { EVENTS } from './events';
 import { createScaleHud } from './scaleHud';
 import { showLoadingProgress } from './loadingScreen';
 import './style.css';
@@ -90,23 +90,18 @@ function focusOn(name: string, distance?: number, side?: THREE.Vector3): void {
   ui.showFocus(name);
 }
 
-function goToEvent(name: string): void {
+/** Jump to the event and look at it; returns the speed to run at there. */
+function goToEvent(name: string): number {
   const event = EVENTS[name](clock.nowMs);
   if (!event) {
-    return;
+    return 0;
   }
 
   clock.jumpTo(event.atMs);
   system.moveTo(clock.nowMs);
-  focusOn(event.focus, undefined, eventViewpoint(event));
-}
-
-/** Which side of the body to look from: above a site, from the Sun, or (undefined) the way the camera faces now. */
-function eventViewpoint(event: SkyEvent): THREE.Vector3 | undefined {
-  if (event.site) {
-    return system.siteDirection(event.site, new THREE.Vector3());
-  }
-  return event.fromSun ? system.byName.get(event.focus)!.position(new THREE.Vector3()).negate().normalize() : undefined;
+  const sunSide = event.fromSun ? system.byName.get(event.focus)!.position(new THREE.Vector3()).negate().normalize() : undefined;
+  focusOn(event.focus, undefined, sunSide);
+  return event.speed ?? 0;
 }
 
 function keepLevel(up: Up): void {
