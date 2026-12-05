@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { KM } from './astro/constants';
+import { DEG, KM } from './astro/constants';
 import { GALACTIC_CENTRE } from './astro/galaxy';
-import { ECLIPTIC_NORTH, GALACTIC_NORTH } from './astro/coordinates';
+import { ECLIPTIC_NORTH, GALACTIC_NORTH, equatorialToScene } from './astro/coordinates';
+import { NEARBY_STARS } from './data/nearbyStars';
 import { NAKED_EYE_LIMIT } from './astro/photometry';
 import { SUN } from './data/bodies';
 import { createStage } from './stage';
@@ -45,6 +46,11 @@ const texture = createTextureLoader(stage.renderer);
 const sky = createSky(scene, texture('8k_stars_milky_way.jpg'));
 const galacticCentre = makeLabel('Galactic centre (Sgr A*)', 'background:none;border:1px solid #f9a');
 sky.addMarker(galacticCentre, GALACTIC_CENTRE);
+const nearbyStars = NEARBY_STARS.map(({ name, raHours, decDeg, lightYears }) => {
+  const label = makeLabel(`${name} · ${lightYears} light-years`, 'background:none;border:1px solid #9cf');
+  sky.addMarker(label, equatorialToScene(raHours * 15 * DEG, decDeg * DEG, new THREE.Vector3()));
+  return label;
+});
 
 const system = createSolarSystem(scene, texture, (name) => focusOn(name));
 const belt = createBelt(system.asteroidLayer);
@@ -157,6 +163,9 @@ function updateOverlays(): void {
   system.updateLabels(view, settings.labels);
   spacecraft.updateLabels(view, settings.labels, rig.focused);
   galacticCentre.visible = settings.labels && settings.milkyWay;
+  for (const star of nearbyStars) {
+    star.visible = galacticCentre.visible;
+  }
   dateEl.textContent = clock.toUtcString();
   scaleHud.describe(rig.focused, camera.position);
 }
