@@ -4,8 +4,8 @@ import sunGlareVert from '../shaders/sunGlare.vert?raw';
 import sunGlareFrag from '../shaders/sunGlare.frag?raw';
 
 export interface SunGlare {
-  /** Match the glare to where the Sun is, seen from this camera. */
-  updateFor(camera: THREE.PerspectiveCamera): void;
+  /** Match the glare to where the Sun is, seen from this camera, and how much of its disk shows (1 = all). */
+  updateFor(camera: THREE.PerspectiveCamera, sunVisible: number): void;
 }
 
 const MAX_HALO_DEG = 25;
@@ -58,9 +58,9 @@ export function createSunGlare(scene: THREE.Scene, sunRadius: number): SunGlare 
   scene.add(mesh);
 
   return {
-    updateFor(camera) {
+    updateFor(camera, sunVisible) {
       const distance = camera.position.length(); // the Sun sits at the origin
-      const flux = glareFlux(distance);
+      const flux = glareFlux(distance) * sunVisible;
       uniforms.uFlux.value = flux;
       uniforms.uHaloDeg.value = haloExtentDeg(flux);
       uniforms.uSunRadiusDeg.value = THREE.MathUtils.radToDeg(Math.asin(Math.min(1, sunRadius / distance)));

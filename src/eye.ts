@@ -11,7 +11,8 @@ export interface Eye {
   darkAdaptation: number;
   /** Faintest magnitude visible right now. */
   faintestMagnitude: number;
-  adaptTo(view: View, bodies: SceneBody[], dt: number): void;
+  /** `sunVisible`: fraction of the Sun's disk not hidden by a body in front of it. */
+  adaptTo(view: View, bodies: SceneBody[], sunVisible: number, dt: number): void;
 }
 
 const SUN_MARGIN = 1.3; // the Sun dazzles even from just outside the view
@@ -42,8 +43,8 @@ function bodyBrightness(sceneBody: SceneBody, view: View): number {
   return screenCoverage * albedo * litFraction(pos, view.camera.position) * sunlight;
 }
 
-function sceneBrightness(view: View, bodies: SceneBody[]): number {
-  return bodies.reduce((sum, sceneBody) => sum + bodyBrightness(sceneBody, view), sunBrightness(view));
+function sceneBrightness(view: View, bodies: SceneBody[], sunVisible: number): number {
+  return bodies.reduce((sum, sceneBody) => sum + bodyBrightness(sceneBody, view), sunBrightness(view) * sunVisible);
 }
 
 export function createEye(): Eye {
@@ -51,8 +52,8 @@ export function createEye(): Eye {
     darkAdaptation: 1,
     faintestMagnitude: NAKED_EYE_LIMIT,
 
-    adaptTo(view, bodies, dt) {
-      const target = 1 / (1 + 60 * Math.sqrt(sceneBrightness(view, bodies)));
+    adaptTo(view, bodies, sunVisible, dt) {
+      const target = 1 / (1 + 60 * Math.sqrt(sceneBrightness(view, bodies, sunVisible)));
 
       const speed = target < this.darkAdaptation ? CLOSE_SPEED : OPEN_SPEED;
       this.darkAdaptation += (target - this.darkAdaptation) * Math.min(1, dt * speed);

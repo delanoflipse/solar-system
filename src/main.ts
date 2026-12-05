@@ -99,8 +99,10 @@ function milkyWayBrightness(): number {
 
 /** Light as the eye perceives it. */
 function updateLight(dt: number): void {
-  sunGlare.updateFor(camera);
-  eye.adaptTo(view, system.sunlit, dt);
+  const sunVisible = system.sunVisibleFrom(camera.position);
+  sunGlare.updateFor(camera, sunVisible);
+  eye.adaptTo(view, system.sunlit, sunVisible, dt);
+  system.castShadows(camera);
 
   sky.setMilkyWayBrightness(milkyWayBrightness());
   sky.setFaintestStar(settings.realistic ? eye.faintestMagnitude : NAKED_EYE_LIMIT);
