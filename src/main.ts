@@ -164,7 +164,7 @@ function updateOverlays(): void {
   spacecraft.updateLabels(view, settings.labels, rig.focused);
   galacticCentre.visible = settings.labels && settings.milkyWay;
   for (const star of nearbyStars) {
-    star.visible = galacticCentre.visible;
+    star.visible = settings.labels && settings.stars;
   }
   dateEl.textContent = clock.toUtcString();
   scaleHud.describe(rig.focused, camera.position);

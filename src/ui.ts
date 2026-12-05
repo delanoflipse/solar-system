@@ -88,7 +88,7 @@ function defaultSettings(): Settings {
     date: '',
     speed: SPEEDS['1 day / s'],
     realistic: false,
-    stars: false, // the photo panorama already has its stars; the catalogue would double them
+    stars: true,
     milkyWay: true,
     milkyWayGain: 0.7,
     trailYears: 0,
