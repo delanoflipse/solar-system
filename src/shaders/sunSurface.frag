@@ -11,6 +11,9 @@ varying vec3 vTowardsCamera;
 const vec3 PHOTOSPHERE = vec3(1.0, 0.905, 0.827); // 5800 K blackbody, linear sRGB (#fff4ea)
 const vec3 LIMB_DARKENING = vec3(0.5, 0.6, 0.72); // u at ~650, 550 and 450 nm
 const float GRANULATION_CONTRAST = 0.13; // rms intensity contrast of granulation in visible light
+// Until its disk is resolved the eye is adapted to the Sun's glare, not its disk, which then saturates to white: drawn
+// at display brightness it would look grey inside its own glare. sunGlare.frag fades its glare over the same range.
+const float UNRESOLVED_EXPOSURE = 30.0;
 
 vec3 hash3(vec3 cell) {
   cell = vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)));
@@ -49,6 +52,8 @@ void main() {
   float resolved = 1.0 - smoothstep(0.3, 0.8, length(fwidth(point))); // fade out once granules shrink below a pixel
   float granulation = 1.0 + resolved * GRANULATION_CONTRAST * 2.0 * (interior - 0.6);
 
-  gl_FragColor = vec4(PHOTOSPHERE * limb * granulation, 1.0);
+  float sunRadiusDeg = degrees(asin(min(1.0, length(vSurface) / length(cameraPosition)))); // the Sun sits at the origin
+  float exposure = mix(UNRESOLVED_EXPOSURE, 1.0, smoothstep(0.1, 0.5, sunRadiusDeg));
+  gl_FragColor = vec4(min(PHOTOSPHERE * limb * granulation * exposure, vec3(1.0)), 1.0);
   #include <colorspace_fragment>
 }
