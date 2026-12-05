@@ -55,7 +55,7 @@ void main() {
   float granulation = 1.0 + resolved * GRANULATION_CONTRAST * 2.0 * (interior - 0.6);
 
   float sunRadiusDeg = degrees(asin(min(1.0, length(vSurface) / length(cameraPosition)))); // the Sun sits at the origin
-  float exposure = mix(UNRESOLVED_EXPOSURE, 1.0, smoothstep(0.1, 0.5, sunRadiusDeg));
+  float exposure = mix(UNRESOLVED_EXPOSURE, 1.0, smoothstep(SUN_RESOLVED_FROM_DEG, SUN_RESOLVED_TO_DEG, sunRadiusDeg));
   gl_FragColor = vec4(min(PHOTOSPHERE * limb * granulation * exposure, vec3(1.0)), 1.0);
   #include <colorspace_fragment>
 }

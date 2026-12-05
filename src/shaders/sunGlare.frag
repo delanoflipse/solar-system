@@ -17,7 +17,7 @@ void main() {
     discard;
   }
   // Once the disk is resolved the eye adapts to it, the PSF's core is just the disk itself, and the rest is relative.
-  float resolved = smoothstep(0.1, 0.5, uSunRadiusDeg);
+  float resolved = smoothstep(SUN_RESOLVED_FROM_DEG, SUN_RESOLVED_TO_DEG, uSunRadiusDeg);
   // Point-spread function terms (Spencer et al. 1995).
   float core = (1.0 - resolved) * 2.61e6 * exp(-(degFromLimb / 0.02) * (degFromLimb / 0.02));
   float halo = 20.91 / pow(degFromLimb + 0.02, 3.0);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SUN_RESOLVED_DEFINES } from './sunSurface';
 import { AU } from '../astro/constants';
 import sunGlareVert from '../shaders/sunGlare.vert?raw';
 import sunGlareFrag from '../shaders/sunGlare.frag?raw';
@@ -52,6 +53,7 @@ export function createSunGlare(scene: THREE.Scene, sunRadius: number): SunGlare 
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
+    defines: SUN_RESOLVED_DEFINES,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
