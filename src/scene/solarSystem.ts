@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { SUN, PLANETS, MOONS, ASTEROIDS, SATURN_RING_KM, type Body, type Moon } from '../data/bodies';
-import { KM, DAY_MS, centuriesSinceJ2000 } from '../astro/constants';
+import { KM, DAY_MS, DEG, centuriesSinceJ2000 } from '../astro/constants';
 import { driftFromDrawnOrbit, elementsAt, keplerPosition, meanAnomalyDeg } from '../astro/kepler';
 import { meridianAngle, poleFrame } from '../astro/rotation';
 import { moonFacing, moonOffset } from '../astro/moonOrbit';
@@ -13,6 +13,7 @@ import { createAtmosphere, type AtmosphereShell } from './atmosphere';
 import { createSunSurface } from './sunSurface';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
 import { makeLabel } from './labels';
+import { SITES, type Site } from '../data/sites';
 import { orbitLine, redrawOrbit, pathLine, tracePath } from './orbitLines';
 import type { PreciseLine } from './floatingOrigin';
 import type { TextureLoader } from './textures';
@@ -65,6 +66,8 @@ export interface SolarSystem {
   sunVisibleFrom(point: THREE.Vector3): number;
   /** Labels mark bodies too small to see; moon labels wait until their orbit is visibly wide. */
   updateLabels(view: View, enabled: boolean): void;
+  /** Unit vector from a site's body centre out through the site (see data/sites.ts), as it is turned now. */
+  siteDirection(siteName: string, out: THREE.Vector3): THREE.Vector3;
 }
 
 const LABEL_MAX_DISK_PX = 6; // the body itself is visible from this size, so it needs no label
@@ -190,6 +193,49 @@ function needsLabel(sceneBody: SceneBody, view: View): boolean {
   return sceneBody.isShown() && !visibleAsDisk && !huddlesOnPlanet;
 }
 
+// --- Sites on surfaces -----------------------------------------------------------
+
+const SITE_LABEL_MIN_DISK_PX = 60; // smaller than this, the site's label would sit on top of its body's
+
+interface PlacedSite {
+  site: Site;
+  host: Placed;
+  label: CSS2DObject;
+  outwards: THREE.Vector3; // in the surface frame
+}
+
+/** The surface frame has the prime meridian on local x, north on y and east longitude towards −z (as the textures). */
+function surfaceDirection(latDeg: number, lonDeg: number, out: THREE.Vector3): THREE.Vector3 {
+  const lat = latDeg * DEG;
+  const lon = lonDeg * DEG;
+  return out.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
+}
+
+function markSites(bodies: Placed[]): PlacedSite[] {
+  return SITES.map((site) => {
+    const host = bodies.find((sceneBody) => sceneBody.body.name === site.body)!;
+    const outwards = surfaceDirection(site.latDeg, site.lonDeg, new THREE.Vector3());
+    const label = makeLabel(site.name, 'background:#fff');
+    label.position.copy(outwards).multiplyScalar(host.radius);
+    host.mesh.add(label);
+    return { site, host, label, outwards };
+  });
+}
+
+const siteWorld = new THREE.Vector3();
+const towardsCamera = new THREE.Vector3();
+
+/** Shown once its body is big on screen, and only on the side facing the camera. */
+function needsSiteLabel({ host, label }: PlacedSite, view: View): boolean {
+  const distance = view.distanceTo(host.position(labelPos));
+  if (!host.isShown() || view.pixelsFor(host.radius, distance) < SITE_LABEL_MIN_DISK_PX) {
+    return false;
+  }
+  label.getWorldPosition(siteWorld);
+  towardsCamera.subVectors(view.camera.position, siteWorld);
+  return siteWorld.sub(labelPos).dot(towardsCamera) > 0;
+}
+
 // --- Shadows -------------------------------------------------------------------
 
 type Placed = SceneBody & BodyParts;
@@ -280,6 +326,7 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
 
   const sunlit = [...planets, ...moons, ...asteroids];
   const all = [sun, ...sunlit];
+  const sites = markSites(all);
 
   const shadows = createShadows(sun.radius);
   castShadowsBetween(shadows, planets, moons, { clouds, ring });
@@ -328,6 +375,14 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
       for (const sceneBody of all) {
         sceneBody.label.visible = enabled && needsLabel(sceneBody, view);
       }
+      for (const placed of sites) {
+        placed.label.visible = enabled && needsSiteLabel(placed, view);
+      }
+    },
+
+    siteDirection(siteName, out) {
+      const { host, outwards } = sites.find((placed) => placed.site.name === siteName)!;
+      return out.copy(outwards).applyQuaternion(host.mesh.getWorldQuaternion(new THREE.Quaternion()));
     },
   };
 }

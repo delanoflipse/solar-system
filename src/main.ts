@@ -21,7 +21,7 @@ import { SUNLIGHT_IRRADIANCE } from './scene/materials';
 import { createCameraRig } from './cameraRig';
 import { createEye } from './eye';
 import { createUI, type Up } from './ui';
-import { EVENTS } from './events';
+import { EVENTS, type SkyEvent } from './events';
 import { createScaleHud } from './scaleHud';
 import { showLoadingProgress } from './loadingScreen';
 import './style.css';
@@ -98,8 +98,15 @@ function goToEvent(name: string): void {
 
   clock.jumpTo(event.atMs);
   system.moveTo(clock.nowMs);
-  const sunSide = event.fromSun ? system.byName.get(event.focus)!.position(new THREE.Vector3()).negate().normalize() : undefined;
-  focusOn(event.focus, undefined, sunSide);
+  focusOn(event.focus, undefined, eventViewpoint(event));
+}
+
+/** Which side of the body to look from: above a site, from the Sun, or (undefined) the way the camera faces now. */
+function eventViewpoint(event: SkyEvent): THREE.Vector3 | undefined {
+  if (event.site) {
+    return system.siteDirection(event.site, new THREE.Vector3());
+  }
+  return event.fromSun ? system.byName.get(event.focus)!.position(new THREE.Vector3()).negate().normalize() : undefined;
 }
 
 function keepLevel(up: Up): void {
