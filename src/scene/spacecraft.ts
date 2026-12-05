@@ -5,12 +5,14 @@ import { firstDay, interpolate, lastDay, type TrajectorySample } from '../astro/
 import { SPACECRAFT } from '../data/spacecraft';
 import type { Body } from '../data/bodies';
 import { makeLabel } from './labels';
-import { preciseLine, type FloatingOrigin } from './floatingOrigin';
+import { preciseLine, type FloatingOrigin, type PreciseLine } from './floatingOrigin';
 import type { SceneBody } from './solarSystem';
 
-/** Dense samples relative to a planet around closest approach, plus where that planet really was. */
+/** Dense samples relative to a planet around closest approach (or launch), plus where that planet really was. */
 interface Flyby {
   body: string;
+  closestDay: number;
+  halfWidthDays: number;
   samples: TrajectorySample[];
   bodyFromSun: TrajectorySample[];
 }
@@ -20,6 +22,14 @@ interface Trajectory {
   centre: string;
   samples: TrajectorySample[];
   flybys: Flyby[];
+}
+
+/** A craft's path, drawn only as far as it has flown. */
+interface Path {
+  precise: PreciseLine; // vertices relative to the centre body
+  days: number[];
+  drawn: Float64Array; // the vertices as computed, so the one moved onto the craft can be put back
+  movedVertex: number; // -1 when none is
 }
 
 export interface Spacecraft {
@@ -56,11 +66,11 @@ export function createSpacecraft(
   }
 
   // The planets drawn from approximate elements can be ~100,000 km from where they really were, so through a flyby
-  // the craft moves onto the planet as drawn: fully at closest approach, not at all at the window's edges, where it
-  // meets its Sun-centred path again.
-  function nearPlanet(flyby: Flyby, days: number, out: THREE.Vector3): THREE.Vector3 {
-    const start = firstDay(flyby.samples);
-    const onDrawnPlanet = Math.sin((Math.PI * (days - start)) / (lastDay(flyby.samples) - start)) ** 2;
+  // the craft moves onto the planet as drawn: fully at closest approach (or launch), not at all at the window's edges,
+  // where it meets its Sun-centred path again. A craft kept relative to that body throughout (JWST) always is.
+  function nearPlanet(trajectory: Trajectory, flyby: Flyby, days: number, out: THREE.Vector3): THREE.Vector3 {
+    const fromClosest = Math.min(1, Math.abs(days - flyby.closestDay) / flyby.halfWidthDays);
+    const onDrawnPlanet = flyby.body === trajectory.centre ? 1 : Math.cos((Math.PI / 2) * fromClosest) ** 2;
     const planet = interpolate(flyby.bodyFromSun, days, new THREE.Vector3()).lerp(drawnPosition(flyby.body, days, scratch), onDrawnPlanet);
     return interpolate(flyby.samples, days, out).add(planet);
   }
@@ -71,7 +81,7 @@ export function createSpacecraft(
   function positionAt(trajectory: Trajectory, days: number, out: THREE.Vector3): THREE.Vector3 {
     const flyby = flybyAt(trajectory, days);
     if (flyby) {
-      return nearPlanet(flyby, days, out);
+      return nearPlanet(trajectory, flyby, days, out);
     }
     const flying = THREE.MathUtils.clamp(days, firstDay(trajectory.samples), lastDay(trajectory.samples));
     return interpolate(trajectory.samples, flying, out).add(drawnPosition(trajectory.centre, flying, scratch));
@@ -85,7 +95,7 @@ export function createSpacecraft(
   }
 
   /** The path relative to its centre body. Sun-centred paths reach Pluto and beyond, so they need the floating origin. */
-  function drawPath(craft: Body, trajectory: Trajectory, centreAnchor: THREE.Object3D): void {
+  function drawPath(craft: Body, trajectory: Trajectory, centreAnchor: THREE.Object3D): Path {
     const days = pathDays(trajectory);
     const vertices = new Float64Array(days.length * 3);
     const point = new THREE.Vector3();
@@ -96,15 +106,41 @@ export function createSpacecraft(
     });
 
     const material = new THREE.LineBasicMaterial({ color: craft.color, transparent: true, opacity: PATH_OPACITY, depthWrite: false });
+    const precise = preciseLine(vertices, material, false);
     if (trajectory.centre === 'Sun') {
-      const path = preciseLine(vertices, material, false);
-      origin.track([path]);
-      paths.add(path.line);
+      origin.track([precise]);
+      paths.add(precise.line);
     } else {
-      const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
-      centreAnchor.add(new THREE.Line(geometry, material));
+      centreAnchor.add(precise.line); // near its centre body: plain float vertices are precise enough
       paths.add(centreAnchor);
     }
+    return { precise, days, drawn: vertices.slice(), movedVertex: -1 };
+  }
+
+  function setVertex({ precise: { line, worldPositions } }: Path, index: number, point: THREE.Vector3): void {
+    point.toArray(worldPositions, index * 3);
+    const attribute = line.geometry.attributes.position as THREE.BufferAttribute;
+    attribute.setXYZ(index, point.x - line.position.x, point.y - line.position.y, point.z - line.position.z);
+    attribute.needsUpdate = true;
+  }
+
+  /** Draw the path up to the craft, not where it will go. */
+  function showPathUntil(path: Path, days: number, craftFromCentre: THREE.Vector3): void {
+    if (path.movedVertex >= 0) {
+      setVertex(path, path.movedVertex, scratch.fromArray(path.drawn, path.movedVertex * 3));
+      path.movedVertex = -1;
+    }
+
+    const firstAhead = path.days.findIndex((day) => day > days);
+    if (firstAhead === -1) {
+      path.precise.line.geometry.setDrawRange(0, Infinity);
+      return;
+    }
+    if (firstAhead > 0) {
+      setVertex(path, firstAhead, craftFromCentre);
+      path.movedVertex = firstAhead;
+    }
+    path.precise.line.geometry.setDrawRange(0, firstAhead > 0 ? firstAhead + 1 : 0);
   }
 
   const sceneCraft = SPACECRAFT.map((craft) => {
@@ -121,15 +157,15 @@ export function createSpacecraft(
       isShown: () => true,
       attach: (object) => anchor.add(object),
     };
-    return { craft, anchor, centreAnchor, sceneBody };
+    return { craft, anchor, centreAnchor, sceneBody, path: undefined as Path | undefined };
   });
 
   fetch('spacecraft.json')
     .then((response) => response.json() as Promise<Record<string, Trajectory>>)
     .then((data) => {
-      for (const { craft, centreAnchor } of sceneCraft) {
-        trajectories.set(craft.name, data[craft.name]);
-        drawPath(craft, data[craft.name], centreAnchor);
+      for (const entry of sceneCraft) {
+        trajectories.set(entry.craft.name, data[entry.craft.name]);
+        entry.path = drawPath(entry.craft, data[entry.craft.name], entry.centreAnchor);
       }
     })
     .catch((error) => console.error('Spacecraft trajectories failed to load (run scripts/fetch-spacecraft.mjs)', error));
@@ -141,11 +177,13 @@ export function createSpacecraft(
 
     moveTo(simMs) {
       nowDays = daysSinceJ2000(simMs);
-      for (const { craft, anchor, centreAnchor } of sceneCraft) {
+      const craftFromCentre = new THREE.Vector3();
+      for (const { craft, anchor, centreAnchor, path } of sceneCraft) {
         const trajectory = trajectories.get(craft.name);
-        if (trajectory) {
+        if (trajectory && path) {
           positionAt(trajectory, nowDays, anchor.position);
           drawnPosition(trajectory.centre, nowDays, centreAnchor.position);
+          showPathUntil(path, nowDays, craftFromCentre.subVectors(anchor.position, centreAnchor.position));
         }
       }
     },
