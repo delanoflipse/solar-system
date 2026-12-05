@@ -94,10 +94,12 @@ canvas {
   pointer-events: none;
 }
 .loading-orrery {
-  position: relative;
+  /* centred exactly where the Sun appears once loaded: the camera starts out looking at it */
+  position: absolute;
+  left: calc(50% - 37px);
+  top: calc(50% - 37px);
   width: 72px;
   height: 72px;
-  margin-bottom: 12px;
   border: 1px solid #ffffff22;
   border-radius: 50%;
   animation: orbit 3s linear infinite;
@@ -124,6 +126,7 @@ canvas {
   }
 }
 .loading-title {
+  margin-top: 150px; /* below the orrery */
   font-size: 20px;
   letter-spacing: 0.3em;
   text-transform: uppercase;
