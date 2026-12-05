@@ -21,6 +21,7 @@ import { SUNLIGHT_IRRADIANCE } from './scene/materials';
 import { createCameraRig } from './cameraRig';
 import { createEye } from './eye';
 import { createUI, type Up } from './ui';
+import { EVENTS } from './events';
 import './style.css';
 
 const OVERVIEW_DISTANCE = 1.2e7; // ~80 AU
@@ -63,6 +64,7 @@ const ui = createUI(
     focus: focusOn,
     jumpToToday: () => clock.jumpToToday(),
     goToDate: (utcMs) => clock.jumpTo(utcMs),
+    goToEvent,
     overview: () => focusOn('Sun', OVERVIEW_DISTANCE),
     trailChanged: pullBackToFitTrail,
     upChanged: keepLevel,
@@ -71,10 +73,22 @@ const ui = createUI(
 const { settings } = ui;
 const dateEl = document.getElementById('date')!;
 
-function focusOn(name: string, distance?: number): void {
+function focusOn(name: string, distance?: number, side?: THREE.Vector3): void {
   const craft = spacecraft.byName.get(name);
-  rig.flyTo(craft ?? system.byName.get(name)!, distance ?? (craft ? SPACECRAFT_VIEW_DISTANCE : undefined));
+  rig.flyTo(craft ?? system.byName.get(name)!, distance ?? (craft ? SPACECRAFT_VIEW_DISTANCE : undefined), side);
   ui.showFocus(name);
+}
+
+function goToEvent(name: string): void {
+  const event = EVENTS[name](clock.nowMs);
+  if (!event) {
+    return;
+  }
+
+  clock.jumpTo(event.atMs);
+  system.moveTo(clock.nowMs);
+  const sunSide = event.fromSun ? system.byName.get(event.focus)!.position(new THREE.Vector3()).negate().normalize() : undefined;
+  focusOn(event.focus, undefined, sunSide);
 }
 
 function keepLevel(up: Up): void {

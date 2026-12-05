@@ -5,8 +5,8 @@ import type { SceneBody } from './scene/solarSystem';
 /** Flies to a body along a curve (swinging around it while closing in) and then follows it; the wheel zooms smoothly. */
 export interface CameraRig {
   readonly focused: SceneBody;
-  /** Fly to a body, ending `distance` away (default: 5 radii). */
-  flyTo(target: SceneBody, distance?: number): void;
+  /** Fly to a body, ending `distance` away (default: 5 radii) on its `side` (unit vector; default: the side faced now). */
+  flyTo(target: SceneBody, distance?: number, side?: THREE.Vector3): void;
   /** Follow a body from where the camera is now, without flying. */
   follow(target: SceneBody): void;
   /** Tilt the view so `up` points up on screen, e.g. galactic north to see the Milky Way level. */
@@ -152,7 +152,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
       return focused;
     },
 
-    flyTo(target, distance) {
+    flyTo(target, distance, side) {
       const bodyPos = target.position(new THREE.Vector3());
       const fromBody = camera.position.clone().sub(bodyPos);
 
@@ -161,7 +161,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, controls: Orbit
       flight.startSide.copy(fromBody).normalize();
       flight.startDistance = fromBody.length();
       flight.startLook.subVectors(controls.target, camera.position).normalize();
-      flight.endSide.copy(flight.startLook).negate(); // arrive looking the way the camera was already looking
+      flight.endSide.copy(side ?? flight.startLook.clone().negate()); // default: arrive looking the way the camera already was
       flight.endDistance = distance ?? target.radius * 5;
       controls.minDistance = 0;
       pendingZoom = 0;
