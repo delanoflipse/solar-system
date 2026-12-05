@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import GUI, { type Controller } from 'lil-gui';
 import { PLANETS, MOONS, ASTEROIDS } from './data/bodies';
 import { SPACECRAFT } from './data/spacecraft';
-import { EVENTS } from './events';
+import { HISTORIC_EVENTS, UPCOMING_EVENTS } from './events';
 
 const SPEEDS: Record<string, number> = {
   Paused: 0,
@@ -29,7 +29,6 @@ export type Up = 'ecliptic' | 'galactic' | 'free';
 export interface Settings {
   focus: string;
   date: string; // typed into "Go to date", e.g. "1979-03-05 12:00"
-  event: string; // picked from "Go to event"
   speed: number; // simulated seconds per real second, negative to run backwards
   realistic: boolean; // false = overview (orbits, labels, every asteroid as a dot)
   stars: boolean;
@@ -55,7 +54,7 @@ export interface Actions {
   jumpToToday(): void;
   /** Move the clock to a moment (UTC ms). */
   goToDate(utcMs: number): void;
-  /** Jump to a named event in EVENTS and look at it. */
+  /** Jump to a named event (see events.ts) and look at it. */
   goToEvent(name: string): void;
   overview(): void;
   trailChanged(years: number): void;
@@ -85,7 +84,6 @@ function defaultSettings(): Settings {
   return {
     focus: 'Sun',
     date: '',
-    event: '',
     speed: SPEEDS['1 day / s'],
     realistic: false,
     stars: false, // the photo panorama already has its stars; the catalogue would double them
@@ -137,9 +135,43 @@ function pauseOnSpace(settings: Settings, speedCtrl: Controller): void {
   });
 }
 
+/** Event buttons; each pauses time first, or the moment is gone before the camera arrives. */
+function addEventButtons(folder: GUI, names: string[], speedCtrl: Controller, actions: Actions): void {
+  for (const name of names) {
+    const goToEvent = (): void => {
+      speedCtrl.setValue(0);
+      actions.goToEvent(name);
+    };
+    folder.add({ goToEvent }, 'goToEvent').name(name);
+  }
+}
+
+/** When things are: speed, dates and events. */
+function addTimeControls(gui: GUI, settings: Settings, actions: Actions): void {
+  const speedCtrl = gui.add(settings, 'speed', SPEEDS).name('Time speed');
+  pauseOnSpace(settings, speedCtrl);
+
+  gui.add(actions, 'jumpToToday').name('Jump to today');
+  const dateCtrl = gui.add(settings, 'date').name('Go to date (UTC)');
+  dateCtrl.onFinishChange((typed: string) => {
+    const utcMs = parseUtc(typed);
+    if (utcMs !== undefined) {
+      actions.goToDate(utcMs);
+    }
+    dateCtrl.setValue('');
+  });
+
+  addEventButtons(gui.addFolder('Coming up'), Object.keys(UPCOMING_EVENTS), speedCtrl, actions);
+  addEventButtons(gui.addFolder('History'), Object.keys(HISTORIC_EVENTS), speedCtrl, actions);
+}
+
 export function createUI(toggles: Toggles, actions: Actions): UI {
   const settings = defaultSettings();
-  const gui = new GUI({ title: 'Solar System' });
+  const panels = document.createElement('div');
+  panels.className = 'panels';
+  document.body.appendChild(panels);
+  const gui = new GUI({ title: 'View', container: panels });
+  addTimeControls(new GUI({ title: 'Time', container: panels }), settings, actions);
 
   const focusChoices = focusEntries.map((entry) => entry.display);
   const focusCtrl = gui
@@ -151,32 +183,12 @@ export function createUI(toggles: Toggles, actions: Actions): UI {
   gui.add(settings, 'stars').name('Stars').onChange(togglesVisibilityOf(toggles.stars));
   gui.add(settings, 'milkyWay').name('Milky Way').onChange(togglesVisibilityOf(toggles.milkyWay));
   gui.add(settings, 'milkyWayGain', 0.1, 3, 0.05).name('Milky Way brightness');
-
-  const speedCtrl = gui.add(settings, 'speed', SPEEDS).name('Time speed');
-  pauseOnSpace(settings, speedCtrl);
   gui.add(settings, 'trailYears', TRAILS).name('Galactic trail').onChange(actions.trailChanged);
   gui.add(settings, 'up', UPS).name('Keep level').onChange(actions.upChanged);
 
   const orbitsCtrl = gui.add(settings, 'orbits').name('Show orbits').onChange(togglesVisibilityOf(toggles.orbits));
   const labelsCtrl = gui.add(settings, 'labels').name('Show labels');
   gui.add(settings, 'asteroids').name('Show asteroids').onChange(togglesVisibilityOf(toggles.asteroids));
-
-  gui.add(actions, 'jumpToToday').name('Jump to today');
-  const dateCtrl = gui.add(settings, 'date').name('Go to date (UTC)');
-  dateCtrl.onFinishChange((typed: string) => {
-    const utcMs = parseUtc(typed);
-    if (utcMs !== undefined) {
-      actions.goToDate(utcMs);
-    }
-    dateCtrl.setValue('');
-  });
-  const eventCtrl = gui.add(settings, 'event', Object.keys(EVENTS)).name('Go to event');
-  eventCtrl.onChange((name: string) => {
-    speedCtrl.setValue(0); // otherwise the moment is gone before the camera arrives
-    actions.goToEvent(name);
-    settings.event = ''; // so picking the same "next" event again finds the one after
-    eventCtrl.updateDisplay();
-  });
   gui.add(actions, 'overview').name('Overview');
 
   // One click between a readable map (orbits, labels) and what the eye would really see.

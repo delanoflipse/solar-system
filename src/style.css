@@ -62,3 +62,13 @@ canvas {
 #credit a {
   color: inherit;
 }
+.panels {
+  position: fixed;
+  top: 0;
+  right: 15px;
+  max-height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
