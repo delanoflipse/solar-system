@@ -7,12 +7,63 @@ export interface Body {
   radiusKm: number;
   texture?: string; // omitted = plain colour (e.g. Titan's featureless haze)
   rotation?: Rotation; // omitted for moons, which turn with their orbit
+  atmosphere?: Atmosphere;
   color: string;
   albedo?: number; // geometric albedo, drives apparent brightness
   tint?: string; // multiplies the texture
   elements?: Elements;
   rates?: Elements;
 }
+
+/**
+ * Air or haze that scatters sunlight, in two parts: gas (Rayleigh) and a haze of larger particles that scatters
+ * mostly forwards (asymmetry g of a Henyey–Greenstein phase function). Coefficients are at the base of the shell,
+ * per km, for red, green and blue; both thin out exponentially with their scale height.
+ */
+export interface Atmosphere {
+  heightKm: number; // top of the drawn shell above the surface
+  rayleighPerKm: [number, number, number];
+  rayleighHeightKm: number;
+  hazeScatteringPerKm: [number, number, number];
+  hazeExtinctionPerKm: [number, number, number];
+  hazeHeightKm: number;
+  hazeAsymmetry: number;
+}
+
+// Earth: Bruneton & Neyret 2008, "Precomputed Atmospheric Scattering" (sea level, 680/550/440 nm).
+const EARTH_AIR: Atmosphere = {
+  heightKm: 100,
+  rayleighPerKm: [5.8e-3, 13.5e-3, 33.1e-3],
+  rayleighHeightKm: 8,
+  hazeScatteringPerKm: [21e-3, 21e-3, 21e-3],
+  hazeExtinctionPerKm: [23.3e-3, 23.3e-3, 23.3e-3],
+  hazeHeightKm: 1.2,
+  hazeAsymmetry: 0.76,
+};
+
+// Venus: the upper haze above the cloud tops the texture shows: optical depth ~0.2, scale height ~4–5 km
+// (Venus Express SPICAV/SOIR, Wilquet et al. 2009); the gas above the clouds scatters little.
+const VENUS_HAZE: Atmosphere = {
+  heightKm: 80,
+  rayleighPerKm: [0, 0, 0],
+  rayleighHeightKm: 1,
+  hazeScatteringPerKm: [0.044, 0.042, 0.038],
+  hazeExtinctionPerKm: [0.045, 0.045, 0.045],
+  hazeHeightKm: 4.5,
+  hazeAsymmetry: 0.7,
+};
+
+// Titan: an orange photochemical haze, optically thick and bluer-absorbing: vertical optical depth ~2 (red) to
+// ~5 (blue), scale height ~65 km (Huygens DISR, Tomasko et al. 2005/2008). It hides the surface entirely.
+const TITAN_HAZE: Atmosphere = {
+  heightKm: 600,
+  rayleighPerKm: [0, 0, 0],
+  rayleighHeightKm: 1,
+  hazeScatteringPerKm: [0.027, 0.041, 0.054],
+  hazeExtinctionPerKm: [0.028, 0.046, 0.077],
+  hazeHeightKm: 65,
+  hazeAsymmetry: 0.65,
+};
 
 /** Geometric albedo assumed when a body has none listed. */
 export const DEFAULT_ALBEDO = 0.3;
@@ -53,13 +104,13 @@ export const PLANETS: Body[] = [
     rates: el(0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081),
   },
   {
-    name: 'Venus', radiusKm: 6051.8, texture: '2k_venus_atmosphere.jpg', rotation: spin(272.76, 67.16, 160.2, -1.4813688), color: '#e8c58a', albedo: 0.689,
+    name: 'Venus', radiusKm: 6051.8, texture: '2k_venus_atmosphere.jpg', rotation: spin(272.76, 67.16, 160.2, -1.4813688), color: '#e8c58a', albedo: 0.689, atmosphere: VENUS_HAZE,
     elements: el(0.72333566, 0.00677672, 3.39467605, 181.9790995, 131.60246718, 76.67984255),
     rates: el(0.0000039, -0.00004107, -0.0007889, 58517.81538729, 0.00268329, -0.27769418),
   },
   {
     // Elements are for the Earth-Moon barycenter; offset (~4700 km) is ignored.
-    name: 'Earth', radiusKm: 6371, texture: '2k_earth_daymap.jpg', rotation: spin(0, 90, 190.147, 360.9856235), color: '#5fa8ff', albedo: 0.434,
+    name: 'Earth', radiusKm: 6371, texture: '2k_earth_daymap.jpg', rotation: spin(0, 90, 190.147, 360.9856235), color: '#5fa8ff', albedo: 0.434, atmosphere: EARTH_AIR,
     elements: el(1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0),
     rates: el(0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0),
   },
@@ -168,7 +219,7 @@ export const MOONS: Moon[] = [
   moon('Saturn', 'Tethys', 531.1, 1.229, orbit([40.6, 83.5], 295000, 0.001, 1.1, 273, 335.3, 300.0998, 191.030764675, 72000, -72.26014, { amplitudeDeg: 2.1, periodYears: 70.56, phaseDeg: 320.4359 })), // 0.3°
   moon('Saturn', 'Dione', 561.4, 0.998, orbit([40.6, 83.5], 377700, 0.002, 0, 0, 116, 60.9005, 131.450674657, 30.77449, 0)), // 0.4°
   moon('Saturn', 'Rhea', 763.8, 0.949, orbit([40.6, 83.5], 527200, 0.001, 0.3, 133.7, 44.3, 234.168, 79.691536025, -10.60727, 10.06289)), // 0.6°
-  moon('Saturn', 'Titan', 2574.7, 0.22, orbit([36.4, 84], 1221900, 0.029, 0.3, 78.6, 78.3, 214.9258, 22.57269308, 1.03842, 0.52374), undefined, '#d9a35b'), // 3°
+  { ...moon('Saturn', 'Titan', 2574.7, 0.22, orbit([36.4, 84], 1221900, 0.029, 0.3, 78.6, 78.3, 214.9258, 22.57269308, 1.03842, 0.52374), undefined, '#d9a35b'), atmosphere: TITAN_HAZE }, // 3°
   moon('Saturn', 'Iapetus', 734.5, 0.25, orbit([288.7, 78.9], 3561700, 0.028, 7.6, 86.5, 254.5, 219.3879, 4.537666139, 0.21649, -0.115)), // 1.6°
   moon('Uranus', 'Miranda', 235.8, 0.32, orbit([77.311, 15.175], 129846, 0.001, 4.4, 100.9, 154.8, 73.244, 254.63578368, 40.27296, -20.2395)), // 1.7°
   moon('Uranus', 'Ariel', 578.9, 0.53, orbit([77.311, 15.175], 190929, 0.001, 0, 0, 9.6, 193.5197, 142.801545844, 12.45632, 0)), // 0.3°

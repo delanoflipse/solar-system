@@ -8,7 +8,8 @@ import { moonFacing, moonOffset } from '../astro/moonOrbit';
 import { lunarFacing, moonFromEarth } from '../astro/lunarTheory';
 import { sunlightFraction } from '../astro/eclipse';
 import type { View } from '../view';
-import { bodyMaterial } from './materials';
+import { SUNLIGHT_IRRADIANCE, bodyMaterial } from './materials';
+import { createAtmosphere, type AtmosphereShell } from './atmosphere';
 import { lumpySphere, saturnRing, earthClouds } from './bodyMeshes';
 import { makeLabel } from './labels';
 import { orbitLine, redrawOrbit, pathLine, tracePath } from './orbitLines';
@@ -57,8 +58,8 @@ export interface SolarSystem {
   heliocentricOrbits: PreciseLine[];
   /** Put every body where it is, and turned how it is, at a simulated moment. */
   moveTo(simMs: number): void;
-  /** Point every shadow where it falls, as seen from this camera. */
-  castShadows(camera: THREE.Camera): void;
+  /** Shadows and atmospheres as they look from this camera. */
+  viewFrom(camera: THREE.Camera): void;
   /** Fraction of the Sun's disk visible from a point: below 1 during an eclipse. */
   sunVisibleFrom(point: THREE.Vector3): number;
   /** Labels mark bodies too small to see; moon labels wait until their orbit is visibly wide. */
@@ -210,6 +211,24 @@ function castShadowsBetween(shadows: Shadows, planets: Placed[], moons: Placed[]
   shadows.receive(extras.clouds.material as THREE.Material, moonsOf(earth));
 }
 
+// --- Atmospheres ---------------------------------------------------------------
+
+interface SurroundedBody {
+  sceneBody: SceneBody;
+  shell: AtmosphereShell;
+}
+
+function wrapInAtmospheres(bodies: Placed[]): SurroundedBody[] {
+  return bodies.flatMap((sceneBody) => {
+    if (!sceneBody.body.atmosphere) {
+      return [];
+    }
+    const shell = createAtmosphere(sceneBody.body.radiusKm, sceneBody.body.atmosphere, SUNLIGHT_IRRADIANCE);
+    sceneBody.anchor.add(shell.mesh);
+    return [{ sceneBody, shell }];
+  });
+}
+
 // --- Assembly ------------------------------------------------------------------
 
 export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, onLabelClick: (name: string) => void): SolarSystem {
@@ -251,6 +270,8 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
 
   const shadows = createShadows(sun.radius);
   castShadowsBetween(shadows, planets, moons, { clouds, ring });
+  const atmospheres = wrapInAtmospheres([...planets, ...moons]);
+  const centre = new THREE.Vector3();
   const occluders = [...planets, ...moons].map((sceneBody) => ({ sceneBody, centre: new THREE.Vector3(), radius: sceneBody.radius }));
 
   return {
@@ -275,8 +296,11 @@ export function createSolarSystem(scene: THREE.Scene, texture: TextureLoader, on
       spin([sun, ...planets, ...asteroids], simMs);
     },
 
-    castShadows(camera) {
+    viewFrom(camera) {
       shadows.updateFor(camera);
+      for (const { sceneBody, shell } of atmospheres) {
+        shell.updateFor(camera, sceneBody.position(centre));
+      }
     },
 
     sunVisibleFrom(point) {

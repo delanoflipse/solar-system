@@ -4,6 +4,9 @@ import type { TextureLoader } from './textures';
 import earthRoughness from '../shaders/earthRoughness.glsl?raw';
 import earthNightLights from '../shaders/earthNightLights.glsl?raw';
 
+/** The Sun's light on a surface square to it, in three.js units: the same everywhere (the eye adapts instead). */
+export const SUNLIGHT_IRRADIANCE = 2.5;
+
 // PBR: water reflects ~2% head-on rising towards the limb (Fresnel); wave roughness spreads the sunglint into a soft patch.
 function earthMaterial(texture: TextureLoader): THREE.Material {
   const material = new THREE.MeshStandardMaterial({

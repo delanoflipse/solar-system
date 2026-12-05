@@ -16,6 +16,7 @@ import { createTrails } from './scene/trails';
 import { createFloatingOrigin } from './scene/floatingOrigin';
 import { createPointsOfLight } from './scene/pointsOfLight';
 import { makeLabel } from './scene/labels';
+import { SUNLIGHT_IRRADIANCE } from './scene/materials';
 import { createCameraRig } from './cameraRig';
 import { createEye } from './eye';
 import { createUI } from './ui';
@@ -31,7 +32,7 @@ const stage = createStage();
 const { scene, camera, controls } = stage;
 camera.position.set(0, OVERVIEW_DISTANCE * 0.6, OVERVIEW_DISTANCE * 0.8);
 scene.add(new THREE.AmbientLight(0xffffff, 0.04));
-scene.add(new THREE.PointLight(0xffffff, 2.5, 0, 0)); // the Sun
+scene.add(new THREE.PointLight(0xffffff, SUNLIGHT_IRRADIANCE, 0, 0)); // the Sun
 
 const texture = createTextureLoader(stage.renderer);
 const sky = createSky(scene, texture('8k_stars_milky_way.jpg'));
@@ -102,7 +103,7 @@ function updateLight(dt: number): void {
   const sunVisible = system.sunVisibleFrom(camera.position);
   sunGlare.updateFor(camera, sunVisible);
   eye.adaptTo(view, system.sunlit, sunVisible, dt);
-  system.castShadows(camera);
+  system.viewFrom(camera);
 
   sky.setMilkyWayBrightness(milkyWayBrightness());
   sky.setFaintestStar(settings.realistic ? eye.faintestMagnitude : NAKED_EYE_LIMIT);
