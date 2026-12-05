@@ -12,6 +12,7 @@ canvas {
 }
 .labels {
   position: absolute;
+  z-index: 0; /* contains the z-index three.js gives each label, so they can't rise above the panels */
   top: 0;
   left: 0;
   pointer-events: none;
@@ -64,6 +65,7 @@ canvas {
 }
 .panels {
   position: fixed;
+  z-index: 1; /* above the labels */
   top: 0;
   right: 15px;
   max-height: 100vh;
